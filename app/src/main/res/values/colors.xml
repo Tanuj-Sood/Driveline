@@ -1,0 +1,8 @@
+<resources>
+    <!-- Semantic roles (Second Brain Design & UI playbook): surface/on-surface/accent -->
+    <color name="surface">#0E1116</color>
+    <color name="surface_raised">#171C24</color>
+    <color name="on_surface">#F2F5F9</color>
+    <color name="on_surface_muted">#9AA7B8</color>
+    <color name="accent_default">#4CC2FF</color>
+</resources>

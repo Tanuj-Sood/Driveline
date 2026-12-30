@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/surface">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Settings" android:textColor="@color/on_surface"
+            android:textSize="28sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Your name"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <EditText android:id="@+id/nameInput"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:textColor="@color/on_surface" android:textSize="20sp"
+            android:inputType="textPersonName" android:maxLines="1" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Accent colour"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <LinearLayout android:id="@+id/accentRow"
+            android:layout_width="match_parent" android:layout_height="72dp"
+            android:orientation="horizontal" android:gravity="center_vertical" />
+        <Switch android:id="@+id/chimeSwitch"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:text="Startup chime" android:textColor="@color/on_surface"
+            android:textSize="20sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Greeting (use {name})"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <EditText android:id="@+id/greetingInput"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Startup logo text"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <EditText android:id="@+id/logoInput"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Car style"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <Spinner android:id="@+id/carStyleSpinner"
+            android:layout_width="match_parent" android:layout_height="64dp" />
+        <Button android:id="@+id/photoButton"
+            android:layout_width="wrap_content" android:layout_height="64dp"
+            android:minWidth="240dp" android:layout_marginTop="16dp"
+            android:text="Use my car photo" android:textSize="20sp" />
+        <Button android:id="@+id/clearPhotoButton"
+            android:layout_width="wrap_content" android:layout_height="64dp"
+            android:minWidth="240dp" android:text="Remove car photo" android:textSize="20sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Weather city"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <EditText android:id="@+id/cityInput"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+        <Switch android:id="@+id/voiceSwitch"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:text="Voice greeting" android:textColor="@color/on_surface"
+            android:textSize="20sp" />
+        <Button android:id="@+id/homeButton"
+            android:layout_width="wrap_content" android:layout_height="64dp"
+            android:minWidth="280dp" android:layout_marginTop="16dp"
+            android:text="Set as home screen" android:textSize="20sp" />
+        <Button android:id="@+id/saveButton"
+            android:layout_width="wrap_content" android:layout_height="64dp"
+            android:minWidth="160dp" android:layout_marginTop="16dp"
+            android:text="Save" android:textSize="20sp" />
+    </LinearLayout>
+</ScrollView>

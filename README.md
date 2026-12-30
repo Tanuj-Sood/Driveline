@@ -1,1 +1,131 @@
 # Driveline
+
+**Your car, greeting you by name.** Driveline is a lightweight home-screen
+launcher for Android car head units: your car front and centre, a personalised
+welcome every time you start, and the things you actually use — maps, music,
+weather, your apps — one tap away.
+
+Built for older, low-memory head units first: native Kotlin, classic Android
+Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
+
+> Status: early community testing. Driveline is developed without a test car
+> on hand, so reports from real head units are gold — see
+> [Reporting issues](#reporting-issues).
+
+## Features
+
+- **Home-screen replacement** — set Driveline as your unit's home screen
+  (in-app button: Settings → *Set as home screen*).
+- **Personalised welcome** — greeting with your name on the home screen,
+  spoken aloud by text-to-speech, fully customisable text
+  (`Welcome back, {name}` by default).
+- **Startup logo + welcome sound** — your own logo text on a startup splash,
+  with an optional chime.
+- **Your car, centre stage** — pick a body style (sedan, hatchback, SUV,
+  sports) and paint colour, or use a photo of your own car.
+- **Clock & date**, large and glanceable.
+- **Weather widget** — keyless, set your city once; works offline-gracefully.
+- **Maps shortcut** — opens your unit's maps/navigation app.
+- **Music widget** — now-playing (where the unit allows it) plus
+  previous / play-pause / next controls for your last music app.
+- **App drawer** — every launchable app on the unit, big touch targets.
+- **Colour themes** — accent colour drives the car paint, logo and highlights.
+- **Setup wizard** — first run walks you through name, car, sound and home
+  screen; everything is changeable later in Settings.
+
+### Roadmap
+
+- OBD-II live engine data (RPM, speed, coolant temperature) via Bluetooth
+  dongle.
+- Richer car library and paint finishes.
+- Voice greeting sound packs and recorded welcome clips.
+- A Rust core module for performance-critical parsing, if/when it earns its
+  place — the UI stays native Kotlin.
+
+## Screenshots
+
+<!-- Add screenshots here: docs/screenshots/home.png, setup.png, settings.png -->
+
+_Coming from community testers — yours could be here._
+
+## Install on your head unit
+
+1. Download `app-debug.apk` from the latest
+   [GitHub Release](../../releases) (or build it yourself, below).
+2. Copy it to a USB stick, plug it into the head unit, and open it with the
+   unit's file manager — or open the release link in the unit's browser.
+3. Allow "install from this source" if Android asks, then install.
+4. Open Driveline and complete the setup wizard.
+5. Tap **Set as home screen** (in setup or Settings) and choose Driveline,
+   so the Home button always brings you back here.
+6. Optional: set your weather city, car photo and greeting in Settings.
+
+To uninstall or switch back: Android Settings → Apps → Default apps → Home
+app, pick your previous launcher, then uninstall Driveline.
+
+## Build from source
+
+Requirements: JDK 17, Android SDK platform 34 + build-tools 34.
+
+```sh
+git clone https://github.com/Tanuj-Sood/Driveline.git
+cd Driveline
+./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+No Gradle plugin access? A manual fallback build (aapt2 + kotlinc + d8) is
+included:
+
+```sh
+./build-apk.sh   # expects tools under ~/workspace/tools/android, see script
+```
+
+## Architecture
+
+- **Kotlin + classic Views**, single module, framework APIs only — no Compose,
+  no AndroidX, no analytics, no accounts.
+- **minSdk 23 / targetSdk 34** — old head units are the target, not an
+  afterthought.
+- **Design system**: 4dp spacing ramp, one type scale (14/20/28/56sp),
+  semantic colour roles (surface / on-surface / accent), 64dp+ touch targets
+  for in-car use, state shown by colour *and* text, never colour alone.
+- **Lean by default**: no background services, no polling; the clock ticks
+  every 10s only while the home screen is visible. Weather is fetched once
+  per launch from a keyless source.
+- Settings live in `SharedPreferences`; your car photo is referenced by URI,
+  never copied or uploaded. Nothing leaves the unit except the weather
+  lookup for the city you typed.
+
+```
+app/src/main/java/com/beru/driveline/
+  MainActivity.kt      home screen: greeting, clock, car hero, widgets, drawer
+  SettingsActivity.kt  settings + setup wizard (SetupActivity)
+  CarHeroView.kt       drawn car silhouettes / your photo
+  Weather.kt           keyless weather lookup
+  Prefs.kt             settings storage
+```
+
+## Reporting issues
+
+Real head units vary wildly — your report is how Driveline gets better.
+Please include:
+
+- Head unit / car model and Android version (Settings → About).
+- Driveline version and how you installed it (USB / browser).
+- What you did, what you expected, what happened. A photo of the screen helps.
+- If it crashed and you can use ADB: `adb logcat -d > driveline-log.txt`
+  right after the crash, and attach the file.
+
+Use the issue templates — they ask for exactly this.
+
+## Contributing
+
+Issues and pull requests welcome. Keep it lean: framework APIs first, no new
+dependency without a memory/APK-size justification, and test on the oldest
+Android you can. Design changes should follow the tokens above.
+
+## Licence
+
+To be decided by the maintainer. Until a licence file lands, all rights
+reserved; testing and feedback are warmly welcomed.
