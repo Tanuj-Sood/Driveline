@@ -42,11 +42,11 @@ class EngineActivity : Activity() {
             setPadding(dp(20), dp(14), dp(20), dp(14)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("ENGINE", 26f, Theme.TEXT_PRIMARY, true).apply {
-            layoutParams = LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        header.addView(Button(this).apply { text = "Back"; minHeight = dp(56)
+        header.addView(Button(this).apply { text = "‹"; textSize = 26f
+            minHeight = dp(56); minWidth = dp(56)
             setOnClickListener { finish() } })
+        header.addView(label("ENGINE", 26f, Theme.TEXT_PRIMARY, true).apply {
+            letterSpacing = 0.15f; setPadding(dp(10), 0, 0, 0) })
         root.addView(header)
         shiftStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
@@ -76,7 +76,21 @@ class EngineActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { showTab(body) } })
         }
-        root.addView(tabs); root.addView(tabBody)
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tabRow.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f) })
+        tabs.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = dp(999).toFloat()
+            setColor(Theme.SURFACE_RAISED); setStroke(dp(1), Theme.STROKE) }
+        tabs.setPadding(dp(6), dp(6), dp(6), dp(6))
+        tabRow.addView(tabs)
+        tabRow.addView(label("LIVE FROM YOUR CAR", 13f, Theme.TEXT_SECONDARY, true).apply {
+            letterSpacing = 0.12f
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            gravity = Gravity.END })
+        root.addView(tabRow); root.addView(tabBody)
         showTab(gaugesBody)
         setContentView(root)
     }
@@ -121,14 +135,22 @@ class EngineActivity : Activity() {
 
     private fun buildGauges(): View {
         val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val gaugeCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f) }
         rpmGauge = SpeedGaugeView(this).apply {
-            accent = 0xFFFF3B30.toInt()
-            layoutParams = LinearLayout.LayoutParams(dp(300), dp(210)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL } }
-        col.addView(rpmGauge)
-        col.addView(label("RPM x1000 (OBD)", 14f, Theme.TEXT_SECONDARY).apply {
+            accent = Theme.GAUGE_BLUE
+            layoutParams = LinearLayout.LayoutParams(dp(300), dp(260)) }
+        gaugeCol.addView(rpmGauge)
+        gaugeCol.addView(label("RPM x1000", 14f, Theme.TEXT_SECONDARY).apply {
             gravity = Gravity.CENTER })
+        col.addView(gaugeCol)
+        val gridCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f) }
         val grid = GridLayout(this).apply { columnCount = 3 }
         card(grid, "coolant", "Coolant", "°C", 130f)
         card(grid, "battery", "Battery", "V", 16f)
@@ -142,10 +164,11 @@ class EngineActivity : Activity() {
         card(grid, "intake", "Intake temp", "°C", 80f)
         card(grid, "airflow", "Airflow", "g/s", 200f)
         card(grid, "fuel", "Fuel level", "%", 100f)
-        col.addView(grid)
-        col.addView(label("Connect an ELM327 adapter in Settings → OBD. " +
+        gridCol.addView(grid)
+        gridCol.addView(label("Connect an ELM327 adapter in Settings → OBD. " +
             "Values show -- until the adapter answers; nothing is faked.",
             14f, Theme.TEXT_SECONDARY).apply { setPadding(dp(8), dp(10), dp(8), dp(16)) })
+        col.addView(gridCol)
         scroll.addView(col)
         return scroll
     }

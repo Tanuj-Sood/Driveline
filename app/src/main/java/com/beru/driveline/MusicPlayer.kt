@@ -193,6 +193,9 @@ object MusicPlayer {
 
     fun currentSong(): Song? = songs.getOrNull(currentIndex)
 
+    /** Audio session for the equalizer; 0 = global mix fallback. */
+    fun audioSessionId(): Int = try { player?.audioSessionId ?: 0 } catch (_: Exception) { 0 }
+
     fun isPlaying(): Boolean = try {
         player?.isPlaying == true
     } catch (_: Exception) {
@@ -239,6 +242,7 @@ object MusicPlayer {
             )
             mp.setOnPreparedListener {
                 prepared = true
+                try { EqEngine.applySaved(app, mp.audioSessionId) } catch (_: Throwable) { }
                 if (wantPlay) startInternal() else notifyListeners()
             }
             mp.setOnCompletionListener { onTrackCompleted() }

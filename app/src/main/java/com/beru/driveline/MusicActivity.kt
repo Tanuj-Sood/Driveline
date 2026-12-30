@@ -325,6 +325,13 @@ class MusicActivity : Activity() {
             marginEnd = dp(8)
         })
         header.addView(repeatButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(8)
+        })
+        header.addView(headerToggle("Equalizer") {
+            try { startActivity(android.content.Intent(this,
+                EqualizerActivity::class.java)) } catch (_: Throwable) { }
+        }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

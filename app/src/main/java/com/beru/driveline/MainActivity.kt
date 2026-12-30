@@ -68,6 +68,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var hero: CarHeroView
     private lateinit var heroBadge: BrandBadgeView
     private lateinit var modelLabel: TextView
+    private lateinit var trimLabel: TextView
     private lateinit var musicTitle: TextView
     private lateinit var musicArtist: TextView
     private lateinit var musicArt: ImageView
@@ -85,7 +86,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var seekScrubbing = false
     private var mapView: OsmMapView? = null
     private var mapInfo: TextView? = null
-    private lateinit var speedGauge: SpeedGaugeView
+    private var gpsSpeedKmh: Float = 0f
+    private var mapStatus: TextView? = null
     private var drawerGrid: GridView? = null
     private var drawerLoaded = false
     private lateinit var pillDrive: TextView
@@ -113,8 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     pillDate.text = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now)
                     if (::weatherLine.isInitialized) pillTemp.text = weatherLine.text
                     extraPills["speed"]?.text = "GPS " +
-                        (if (::speedGauge.isInitialized)
-                            speedGauge.speedKmh.toInt().toString() else "--") + " km/h"
+                        gpsSpeedKmh.toInt().toString() + " km/h"
                     extraPills["rpm"]?.text = "RPM " + (Obd.rpm?.toInt() ?: "--")
                     extraPills["coolant"]?.text = "Coolant " +
                         (Obd.coolantC?.toInt()?.let { "$it°C" } ?: "--")
@@ -169,6 +170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         weatherLine = label("", 16f, Theme.TEXT_SECONDARY)
         hero = CarHeroView(this); heroBadge = BrandBadgeView(this)
         modelLabel = label("", 18f, Theme.TEXT_PRIMARY, true)
+        trimLabel = label("", 13f, Theme.TEXT_SECONDARY)
         musicTitle = label("Nothing playing", 20f, Theme.TEXT_PRIMARY, true)
         musicArtist = label("", 16f, Theme.TEXT_SECONDARY)
         musicArt = ImageView(this); playButton = ImageButton(this)
@@ -178,7 +180,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         playerArt = ImageView(this); playerVisualiser = VisualiserView(this)
         playerPlay = ImageButton(this); playerSeek = SeekBar(this)
         playerTime = label("", 14f, Theme.TEXT_SECONDARY)
-        speedGauge = SpeedGaugeView(this)
         col.addView(greetingView); col.addView(clock); col.addView(dateLine)
         col.addView(Button(this).apply { text = "Apps"; minHeight = dp(72)
             setOnClickListener { try { startActivity(Intent(Intent.ACTION_MAIN)
@@ -214,7 +215,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         hero.photo = loadCarPhoto()
         heroBadge.brand = model.brand
         heroBadge.accent = Prefs.accent(this)
-        modelLabel.text = (model.brand + " " + model.model).uppercase()
+        modelLabel.text = model.model.uppercase()
+        if (::trimLabel.isInitialized) trimLabel.text =
+            (model.brand + if (model.year.isNotBlank()) "  ·  " + model.year else "").uppercase()
         val key = model.id + ":" + Prefs.paint(this)
         if (lastCarKey != null && lastCarKey != key) animateHeroIn()
         lastCarKey = key
@@ -230,14 +233,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val speedListener = object : LocationListener {
         override fun onLocationChanged(loc: Location) {
-            if (::speedGauge.isInitialized && loc.hasSpeed())
-                speedGauge.speedKmh = loc.speed * 3.6f
+            if (loc.hasSpeed()) gpsSpeedKmh = loc.speed * 3.6f
         }
         @Deprecated("old") override fun onStatusChanged(p: String?, s: Int, e: LocBundle?) { }
         override fun onProviderEnabled(p: String) { }
-        override fun onProviderDisabled(p: String) {
-            if (::speedGauge.isInitialized) speedGauge.speedKmh = 0f
-        }
+        override fun onProviderDisabled(p: String) { gpsSpeedKmh = 0f }
     }
 
     /** GPS speed for the gauge; 0 when no permission/fix. Never crashes. */
@@ -335,7 +335,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setImageResource(icon)
             layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)) })
         btn.addView(label(text, 12f, Theme.TEXT_PRIMARY).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0); maxLines = 1 })
+            gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0); maxLines = 1 })
         return btn
     }
 
@@ -343,6 +343,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val rail = LinearLayout(this).apply {
             orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(24).toFloat()
+                setColor(Theme.SURFACE_RAISED); setStroke(dp(1), Theme.STROKE) }
+            setPadding(dp(4), dp(10), dp(4), dp(10))
             layoutParams = if (landscape) LinearLayout.LayoutParams(
                 dp(92), ViewGroup.LayoutParams.MATCH_PARENT)
             else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84))
@@ -351,22 +355,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(88), dp(40)) }
         rail.addView(clock)
-        rail.addView(railButton(R.drawable.ic_map, "Navigation") { openNav() })
+        rail.addView(label("Wi-Fi", 11f, Theme.TEXT_SECONDARY).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6)) })
+        rail.addView(railButton(R.drawable.ic_map, "Navigation") { openNav() }.apply {
+            // Filled-circle Navigation icon, as in the target layout.
+            ((this as LinearLayout).getChildAt(0) as? ImageView)?.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Theme.TEXT_PRIMARY) }
+            ((this as LinearLayout).getChildAt(0) as? ImageView)?.setPadding(dp(6), dp(6), dp(6), dp(6))
+        })
         rail.addView(railButton(R.drawable.ic_music, "Music") { openMusic() })
         rail.addView(railButton(R.drawable.ic_phone, "Phone") {
-            PhoneLink.open(this, PhoneLink.Kind.CARPLAY) })
+            try { startActivity(Intent(this, PhoneActivity::class.java)) }
+            catch (_: Throwable) { PhoneLink.open(this, PhoneLink.Kind.CARPLAY) } })
         rail.addView(railButton(R.drawable.ic_apps, "Apps") { showDrawer() })
         if (landscape) rail.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(1), 0, 1f) })
-        rail.addView(railButton(R.drawable.ic_settings, "Display") {
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        bottomRow.addView(railButton(R.drawable.ic_settings, "Display") {
             try { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
             catch (_: Throwable) {
-                startActivity(Intent(this, SettingsActivity::class.java)) } })
-        rail.addView(railButton(R.drawable.ic_locate, "Voice") {
+                startActivity(Intent(this, SettingsActivity::class.java)) }
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(56)) })
+        bottomRow.addView(railButton(R.drawable.ic_locate, "Voice") {
             try { startActivity(Intent("android.intent.action.VOICE_COMMAND")) }
             catch (_: Throwable) {
                 Toast.makeText(this, "Voice assistant not available on this unit",
-                    Toast.LENGTH_SHORT).show() } })
+                    Toast.LENGTH_SHORT).show() }
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(56)) })
+        rail.addView(bottomRow)
         return rail
     }
 
@@ -385,39 +402,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = if (landscape) LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.45f)
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.9f)
             else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.2f)
             setPadding(dp(8), 0, dp(12), 0)
         }
-        greetingView = label("", 18f, Theme.TEXT_SECONDARY)
+        greetingView = label("", 16f, Theme.TEXT_SECONDARY)
         dateLine = label("", 14f, Theme.TEXT_SECONDARY)
         weatherLine = label("", 14f, Theme.TEXT_SECONDARY)
         col.addView(greetingView)
         heroBadge = BrandBadgeView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(210), dp(118)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(132), dp(74)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL } }
         col.addView(heroBadge)
-        modelLabel = label("", 40f, Theme.TEXT_PRIMARY, bold = true).apply {
+        trimLabel = label("", 13f, Theme.TEXT_SECONDARY).apply {
+            gravity = Gravity.CENTER; letterSpacing = 0.35f; maxLines = 1 }
+        col.addView(trimLabel)
+        modelLabel = label("", 34f, Theme.TEXT_PRIMARY, bold = true).apply {
+            gravity = Gravity.CENTER
             letterSpacing = 0.08f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END }
         col.addView(modelLabel)
-        col.addView(dateLine)
+        col.addView(dateLine.apply { gravity = Gravity.CENTER })
         hero = CarHeroView(this)
-        speedGauge = SpeedGaugeView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(130), dp(96),
-                Gravity.BOTTOM or Gravity.START)
-            contentDescription = "Speed gauge. Tap to allow location for GPS speed"
-            setOnClickListener {
-                try { requestPermissions(arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION), 52) }
-                catch (_: Throwable) { } } }
         val heroFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             addView(hero, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(speedGauge) }
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         col.addView(heroFrame)
         val pills = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -429,20 +440,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         extraPills = pillViews
         Prefs.pills(this).forEach { key -> pillViews[key]?.let { pills.addView(it) } }
         col.addView(pills)
-        val links = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0) }
-        links.addView(railButton(R.drawable.ic_phone, "CarPlay") {
-            PhoneLink.open(this, PhoneLink.Kind.CARPLAY) })
-        links.addView(railButton(R.drawable.ic_car, "Android Auto") {
-            PhoneLink.open(this, PhoneLink.Kind.ANDROID_AUTO) })
-        links.addView(railButton(R.drawable.ic_car, "Engine") {
-            startActivity(Intent(this, EngineActivity::class.java)) })
-        links.addView(railButton(R.drawable.ic_locate, "Sport") {
-            startActivity(Intent(this, SportActivity::class.java)) })
-        links.addView(railButton(R.drawable.ic_settings, "Settings") {
-            startActivity(Intent(this, SettingsActivity::class.java)) })
-        col.addView(links)
         return col
     }
 
@@ -483,7 +480,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .apply { layoutParams = LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
         topRow.addView(Button(this).apply {
-            text = "Music library"; textSize = 16f
+            text = "Equalizer"; textSize = 16f
+            setTextColor(Theme.TEXT_PRIMARY)
+            background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE)
+            minHeight = dp(56)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(56)).apply {
+                marginEnd = dp(10)
+            }
+            setOnClickListener {
+                try { startActivity(Intent(this@MainActivity,
+                    EqualizerActivity::class.java)) } catch (_: Throwable) { }
+            }
+        })
+        topRow.addView(Button(this).apply {
+            text = "MUSIC APP"; textSize = 15f
             setTextColor(Theme.TEXT_PRIMARY)
             background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE)
             minHeight = dp(56)
@@ -570,7 +581,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         fun pControl(icon: Int, desc: String, action: () -> Unit): ImageButton =
             ImageButton(this).apply {
@@ -671,10 +682,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(locateBtn, FrameLayout.LayoutParams(dp(56), dp(56),
             Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) })
+        val status = label("Map loading…", 13f, Theme.TEXT_SECONDARY).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(10).toFloat()
+                setColor(0xCC16181D.toInt()); setStroke(dp(1), Theme.STROKE) }
+            setPadding(dp(10), dp(6), dp(10), dp(6)); maxLines = 1
+            isClickable = true
+            setOnClickListener {
+                try { mapView?.retryTiles() } catch (_: Throwable) { }
+                Toast.makeText(this@MainActivity, "Retrying map…",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+        val footer = label("⌂  Maps · Navigation", 15f, Theme.TEXT_PRIMARY, true).apply {
+            background = GradientDrawable().apply {
+                setColor(0xCC16181D.toInt()) }
+            setPadding(dp(14), dp(8), dp(14), dp(8)); maxLines = 1
+            isClickable = true; setOnClickListener { openNav() } }
+        panel.addView(footer, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM).apply { setMargins(0, 0, 0, dp(34)) })
+        mapStatus = status
+        panel.addView(status, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(10), 0, dp(10), dp(10)) })
         return panel
     }
 
     private fun updateMapInfo() {
+        try { updateMapStatus() } catch (_: Throwable) { }
         val info = mapInfo ?: return
         info.text = when {
             NavState.destName != null && NavState.instruction.isNotBlank() ->
@@ -686,6 +722,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     " · " + (NavState.durationS / 60).toInt() + " min"
             NavState.destName != null -> "To " + NavState.destName
             else -> "Tap to navigate"
+        }
+    }
+
+    private fun hasInternet(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
+            as android.net.ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.activeNetworkInfo?.isConnected == true
+    } catch (_: Throwable) { false }
+
+    private fun updateMapStatus() {
+        val chip = mapStatus ?: return
+        val map = mapView
+        chip.text = when {
+            map == null -> "Map loading…"
+            !map.locationAllowed -> "Location off — tap map, allow location"
+            !hasInternet() && !map.tilesDrawn ->
+                "No internet — connect Wi-Fi/hotspot, tap to retry"
+            map.fetchFailed && !map.tilesDrawn ->
+                "Map couldn't load — tap to retry"
+            !map.hasFix -> "GPS searching…"
+            !map.tilesDrawn -> "Map loading…"
+            else -> "GPS ready"
         }
     }
 
@@ -751,7 +810,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER_VERTICAL
         }
         musicArt = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -778,6 +837,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         texts.addView(musicArtist)
         top.addView(texts)
         cardView.addView(top)
+        cardProgress = SeekBar(this).apply {
+            max = 1000; isEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)) }
+        cardView.addView(cardProgress)
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -809,12 +873,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             mediaAction(MediaAction.NEXT)
         })
         cardView.addView(controls)
-        cardProgress = SeekBar(this).apply {
-            max = 1000; isEnabled = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)) }
-        cardView.addView(cardProgress)
-
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val vol = SeekBar(this).apply {
@@ -872,7 +930,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun mediaAction(action: MediaAction) {
-        // Inbuilt player first; external media sessions are the fallback.
+        // Bluetooth/phone music wins when it's playing (or connected and
+        // the inbuilt player is idle); inbuilt library otherwise.
+        val ext = activeController()
+        val extPlaying = ext?.playbackState?.state == PlaybackState.STATE_PLAYING
+        val bt = BluetoothLink.state(this)
+        if (!MusicPlayer.isPlaying() && (extPlaying || bt.a2dpConnected)) {
+            if (ext != null) {
+                try {
+                    val tc = ext.transportControls
+                    when (action) {
+                        MediaAction.PREVIOUS -> tc.skipToPrevious()
+                        MediaAction.NEXT -> tc.skipToNext()
+                        MediaAction.PLAY_PAUSE ->
+                            if (extPlaying) tc.pause() else tc.play()
+                    }
+                    handler.postDelayed({ updateNowPlaying() }, 600)
+                    return
+                } catch (_: Exception) { }
+            }
+            // No session metadata (common for BT A2DP): media keys still
+            // reach the phone through the head unit's BT stack.
+            val code = when (action) {
+                MediaAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                MediaAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+                MediaAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            }
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val now = android.os.SystemClock.uptimeMillis()
+                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+            } catch (_: Exception) { }
+            handler.postDelayed({ updateNowPlaying() }, 800)
+            return
+        }
         if (MusicPlayer.currentSong() != null || MusicPlayer.songs.isNotEmpty()) {
             try {
                 when (action) {
@@ -999,6 +1091,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
                 musicArt.setImageResource(R.drawable.ic_music)
             }
+        } else if (BluetoothLink.state(this).a2dpConnected) {
+            val btName = BluetoothLink.state(this).deviceName
+            musicTitle.text = "Bluetooth music"
+            musicArtist.text = btName?.let { "From $it · play on your phone" }
+                ?: "Play on your phone — controls work here"
+            if (::playerTitle.isInitialized) {
+                playerTitle.text = "Bluetooth music"
+                playerArtist.text = musicArtist.text
+                playerArt.visibility = View.GONE
+                playerVisualiser.visibility = View.VISIBLE
+            }
+            musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
+            musicArt.setImageResource(R.drawable.ic_music)
         } else {
             musicTitle.text = "Nothing playing"
             musicArtist.text = "Tap to open music library"
@@ -1100,6 +1205,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { hideDrawer() }
         })
         col.addView(header)
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        fun shortcut(text: String, cls: Class<*>) {
+            shortcuts.addView(Button(this).apply {
+                this.text = text; textSize = 16f
+                setTextColor(Theme.TEXT_PRIMARY)
+                background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE)
+                minHeight = dp(60)
+                layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener {
+                    hideDrawer()
+                    try { startActivity(Intent(this@MainActivity, cls)) }
+                    catch (_: Throwable) { }
+                }
+            })
+        }
+        shortcut("Engine", EngineActivity::class.java)
+        shortcut("Sport", SportActivity::class.java)
+        shortcut("Equalizer", EqualizerActivity::class.java)
+        shortcut("Settings", SettingsActivity::class.java)
+        col.addView(shortcuts)
         val grid = GridView(this).apply {
             numColumns = if (resources.configuration.orientation ==
                 Configuration.ORIENTATION_LANDSCAPE) 5 else 3
@@ -1264,12 +1394,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         splash.setOnClickListener { finish() }
         emblem.alpha = 0f; emblem.scaleX = 0.8f; emblem.scaleY = 0.8f
         emblem.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(800).start()
+        // Chrome shine sweep + blinking glow on the emblem.
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 900; startDelay = 350
+            addUpdateListener { emblem.shine = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    emblem.shine = -1f } })
+            start() }
+        ValueAnimator.ofFloat(0f, 1f, 0f, 1f, 0f).apply {
+            duration = 1400; startDelay = 300
+            addUpdateListener { emblem.glow = it.animatedValue as Float }
+            start() }
         line.alpha = 0f; line.scaleX = 0.1f
         line.animate().alpha(1f).scaleX(1f).setDuration(700).setStartDelay(700).start()
         emblem.animate().alpha(0.25f).setDuration(600).setStartDelay(1200).start()
         // Silhouette + headlights, then full reveal.
         splashCar.animate().alpha(0.18f).setDuration(500).setStartDelay(1300).start()
-        headlights.animate().alpha(1f).setDuration(400).setStartDelay(1500).start()
+        // Headlights blink twice, then stay for the reveal.
+        listOf(1500L to 1f, 1750L to 0.15f, 1950L to 1f, 2150L to 0.15f,
+            2350L to 1f).forEach { (delay, a) ->
+            headlights.animate().alpha(a).setDuration(160)
+                .setStartDelay(delay).start()
+        }
         splashCar.animate().alpha(1f).setDuration(800).setStartDelay(1900)
             .setInterpolator(DecelerateInterpolator()).start()
         headlights.animate().alpha(0f).setDuration(500).setStartDelay(2000).start()
@@ -1283,7 +1430,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         welcome.animate().alpha(1f).setDuration(600).setStartDelay(2400).start()
         sub.animate().alpha(1f).setDuration(600).setStartDelay(2600).start()
         modelText.animate().alpha(1f).setDuration(600).setStartDelay(2700).start()
-        handler.postDelayed({ finish() }, 3_600)
+        handler.postDelayed({ finish() }, 3_900)
     }
 
     private fun loadCarPhoto(): android.graphics.Bitmap? {

@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
@@ -123,9 +126,18 @@ class CarHeroView @JvmOverloads constructor(
                 .coerceIn(0.22f, 1.28f)
             val hlBase = max(0f, (lum - 0.82f) / 0.18f)
             val hl = hlBase * hlBase * 0.5f
-            val nr = min(1f, pr * shade * (1f - hl) + hl)
-            val ng = min(1f, pg * shade * (1f - hl) + hl)
-            val nb = min(1f, pb * shade * (1f - hl) + hl)
+            // Glossy black: lift the base to charcoal, keep strong
+            // luminance modelling + a bright rim/highlight term so panels,
+            // shoulder line and reflections read against the dark backdrop
+            // instead of vanishing into it.
+            val paintLum = 0.299f * pr + 0.587f * pg + 0.114f * pb
+            val dark = paintLum < 0.10f
+            val rim = if (dark) max(0f, (lum - 0.55f) / 0.45f).let { it * it * 0.55f } else 0f
+            val lift = if (dark) 0.10f + 0.22f * clamp01((lum - 0.28f) / 0.6f) else 0f
+            val hl2 = if (dark) hl * 1.6f else hl
+            val nr = min(1f, pr * shade * (1f - hl2) + hl2 + lift + rim)
+            val ng = min(1f, pg * shade * (1f - hl2) + hl2 + lift + rim)
+            val nb = min(1f, pb * shade * (1f - hl2) + hl2 + lift * 1.08f + rim)
             pixels[i] = Color.rgb(
                 (255 * (r * (1 - mask) + nr * mask)).toInt(),
                 (255 * (g * (1 - mask) + ng * mask)).toInt(),
@@ -152,6 +164,52 @@ class CarHeroView @JvmOverloads constructor(
         canvas.restore()
     }
 
+
+    /** Subtle radial studio light + floor glow so the car (especially in
+     *  black paint) separates from the black home background. */
+    private fun drawStudioBackdrop(canvas: Canvas, w: Float, h: Float) {
+        try {
+            val cx = w / 2f; val cy = h * 0.46f
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(cx, cy, max(w, h) * 0.62f,
+                    intArrayOf(0xFF2B3038.toInt(), 0xFF14161A.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            }
+            canvas.save(); canvas.scale(1f, 0.72f, cx, cy)
+            canvas.drawCircle(cx, cy, max(w, h) * 0.62f, glow); canvas.restore()
+            val floor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(cx, h * 0.86f, w * 0.48f,
+                    intArrayOf(0x3D9FB4CC, 0x00000000), null, Shader.TileMode.CLAMP)
+            }
+            canvas.save(); canvas.scale(1f, 0.16f, cx, h * 0.86f)
+            canvas.drawCircle(cx, h * 0.86f, w * 0.48f, floor); canvas.restore()
+        } catch (_: Throwable) { }
+    }
+
+    /** Draw render with feathered edges (DST_IN radial mask) so the studio
+     *  picture blends into the backdrop — no hard rectangular border. */
+    private fun drawFeathered(canvas: Canvas, bmp: Bitmap, rect: RectF) {
+        try {
+            val layer = canvas.saveLayer(rect, null)
+            canvas.drawBitmap(bmp, null, rect, bmpPaint)
+            val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                shader = RadialGradient(rect.centerX(), rect.centerY(),
+                    max(rect.width(), rect.height()) * 0.58f,
+                    intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+            }
+            canvas.save(); canvas.scale(1f, rect.height() / max(1f, rect.width()),
+                rect.centerX(), rect.centerY())
+            canvas.drawCircle(rect.centerX(), rect.centerY(),
+                max(rect.width(), rect.height()) * 0.58f, mask)
+            canvas.restore()
+            canvas.restoreToCount(layer)
+        } catch (_: Throwable) {
+            canvas.drawBitmap(bmp, null, rect, bmpPaint)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
@@ -163,12 +221,13 @@ class CarHeroView @JvmOverloads constructor(
                 RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), bmpPaint)
             return
         }
+        drawStudioBackdrop(canvas, w, h)
         loadRender()?.let { base ->
             val bmp = tintedRender(base) ?: base
             val scale = minOf(w / bmp.width, h / bmp.height)
             val dw = bmp.width * scale; val dh = bmp.height * scale
             val rect = RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2)
-            canvas.drawBitmap(bmp, null, rect, bmpPaint)
+            drawFeathered(canvas, bmp, rect)
             // Floor reflection: flipped, faded copy below the car.
             try {
                 val refl = RectF(rect.left, rect.bottom - dh * 0.02f,

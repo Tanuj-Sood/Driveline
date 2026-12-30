@@ -60,6 +60,14 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.4.1
+- Glossy black paint that stays visible: charcoal-black base, rim highlights, studio backdrop glow and feathered car edges
+- Proper chrome emblem with tapered H, shine sweep and blinking glow on startup; headlights blink during reveal
+- Decluttered home: no speedometer, no duplicate links (Engine/Sport/Equalizer/Settings in Apps; CarPlay/Android Auto in Phone)
+- Phone page: Bluetooth status/device, dialer pad, contacts, CarPlay/Android Auto
+- Bluetooth music detection and controls; equalizer with presets, bass boost and virtualizer
+- Dark map style, map status chip (GPS/internet) with tap-to-retry
+
 ### v0.4.0
 - Embedded navigation: custom OpenStreetMap tile map in the home widget
   (live position + route + instruction + ETA) and a full in-app

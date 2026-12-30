@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Path
 import android.graphics.RectF
 import android.location.Location
@@ -94,6 +96,7 @@ class OsmMapView @JvmOverloads constructor(
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             lastLocation = location
+            try { Prefs.saveLastLocation(context, location.latitude, location.longitude) } catch (_: Throwable) { }
             // Follow GPS, except in widget mode with a route: there the
             // whole route stays framed instead of chasing the dot.
             if (followMode && (interactive || NavState.routePoints.isEmpty())) {
@@ -136,8 +139,18 @@ class OsmMapView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- paints
 
-    private val bgPaint = Paint().apply { color = 0xFF101418.toInt() }
-    private val tilePaint = Paint().apply { isFilterBitmap = true }
+    private val bgPaint = Paint().apply { color = 0xFF0D0F12.toInt() }
+    private val tilePaint = Paint().apply {
+        isFilterBitmap = true
+        // Dark map style to match the black theme: invert luminance,
+        // desaturate, slight blue-grey lift. Never a pale blank panel.
+        val m = ColorMatrix(floatArrayOf(
+            -0.72f, -0.10f, -0.10f, 0f, 235f,
+            -0.10f, -0.72f, -0.10f, 0f, 240f,
+            -0.10f, -0.10f, -0.66f, 0f, 250f,
+            0f, 0f, 0f, 1f, 0f))
+        colorFilter = ColorMatrixColorFilter(m)
+    }
     private val routeCasingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
         style = Paint.Style.STROKE
@@ -235,6 +248,10 @@ class OsmMapView @JvmOverloads constructor(
         // Start from the last known position when we may read it; otherwise
         // a neutral default. A route, if one already exists, is fitted on
         // first layout (widget) or followed (interactive).
+        val savedLat = Prefs.lastLat(context); val savedLon = Prefs.lastLon(context)
+        if (savedLat != 0f || savedLon != 0f) {
+            centerLat = savedLat.toDouble(); centerLon = savedLon.toDouble()
+        }
         val last = lastKnownLocation()
         if (last != null) {
             lastLocation = last
@@ -271,6 +288,21 @@ class OsmMapView @JvmOverloads constructor(
     fun fitRoute() {
         pendingFit = true
         tryFitRoute()
+    }
+
+    /** True once any tile has drawn / a GPS fix exists / a fetch failed. */
+    var tilesDrawn: Boolean = false
+        private set
+    val hasFix: Boolean get() = lastLocation != null
+    val fetchFailed: Boolean get() = fetchFailedOnce
+    val locationAllowed: Boolean get() = hasLocationPermission()
+
+    /** Clear tile-failure backoff and redraw (widget retry button). */
+    fun retryTiles() {
+        synchronized(pendingTiles) { failedTiles.clear() }
+        fetchFailedOnce = false
+        startLocationUpdates()
+        invalidate()
     }
 
     /** Latest GPS fix seen by this view, or the system's last known. */
@@ -366,6 +398,7 @@ class OsmMapView @JvmOverloads constructor(
         if (pendingFit) tryFitRoute()
 
         val drawn = drawTiles(canvas)
+        if (drawn > 0) tilesDrawn = true
         drawRoute(canvas)
         drawDestinationPin(canvas)
         drawGps(canvas)

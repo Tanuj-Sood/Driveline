@@ -12,7 +12,7 @@ object Prefs {
     )
     /** Car paint palette (separate from UI accent). Black first: tester request. */
     val PAINTS: List<Pair<String, Int>> = listOf(
-        "Black" to Color.parseColor("#050507"),
+        "Black" to Color.parseColor("#23262C"),
         "White" to Color.parseColor("#EEF1F4"),
         "Silver" to Color.parseColor("#AEB6BF"),
         "Grey" to Color.parseColor("#565D66"),
@@ -71,6 +71,17 @@ object Prefs {
     fun obdPort(c: Context) = p(c).getInt("obdPort", 35000)
     fun saveObdWifi(c: Context, host: String, port: Int) =
         p(c).edit().putString("obdHost", host).putInt("obdPort", port).apply()
+    fun lastLat(c: Context) = p(c).getFloat("lastLat", 0f)
+    fun lastLon(c: Context) = p(c).getFloat("lastLon", 0f)
+    fun saveLastLocation(c: Context, lat: Double, lon: Double) =
+        p(c).edit().putFloat("lastLat", lat.toFloat()).putFloat("lastLon", lon.toFloat()).apply()
+    fun eqPreset(c: Context) = p(c).getString("eqPreset", "Flat") ?: "Flat"
+    fun eqBands(c: Context): String = p(c).getString("eqBands", "") ?: ""
+    fun eqBass(c: Context) = p(c).getInt("eqBass", 0)
+    fun eqVirt(c: Context) = p(c).getInt("eqVirt", 0)
+    fun saveEq(c: Context, preset: String, bands: String, bass: Int, virt: Int) =
+        p(c).edit().putString("eqPreset", preset).putString("eqBands", bands)
+            .putInt("eqBass", bass).putInt("eqVirt", virt).apply()
     fun setupDone(c: Context) = p(c).getBoolean("setupDone", false)
 
     fun save(c: Context, name: String, accent: Int, chime: Boolean, voice: Boolean,

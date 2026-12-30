@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -51,11 +52,20 @@ class SportActivity : Activity() {
             setPadding(dp(20), dp(14), dp(20), dp(14)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(Button(this).apply { text = "‹"; textSize = 26f
+            minHeight = dp(56); minWidth = dp(56)
+            setOnClickListener { finish() } })
         header.addView(label("SPORT", 26f, Theme.TEXT_PRIMARY, true).apply {
+            letterSpacing = 0.15f; setPadding(dp(10), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        header.addView(Button(this).apply { text = "Back"; minHeight = dp(56)
-            setOnClickListener { finish() } })
+        header.addView(label("SPEED  ·  TIMER", 15f, Theme.TEXT_PRIMARY, true).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(999).toFloat()
+                setColor(Theme.SURFACE_RAISED); setStroke(dp(1), Theme.STROKE) }
+            setPadding(dp(22), dp(12), dp(22), dp(12)) })
+        header.addView(label("SPEED FROM YOUR CAR", 12f, Theme.TEXT_SECONDARY, true).apply {
+            letterSpacing = 0.1f; setPadding(dp(16), 0, 0, 0) })
         root.addView(header)
         val gauges = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -72,20 +82,26 @@ class SportActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(280), dp(200)) }
         rpmCol.addView(rpmGauge)
         rpmCol.addView(label("RPM x1000 (OBD)", 14f, Theme.TEXT_SECONDARY, true))
-        gauges.addView(speedCol); gauges.addView(rpmCol)
-        root.addView(gauges)
+        val centreCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        centreCol.addView(label("0–60    0–80    0–100", 16f,
+            Theme.TEXT_SECONDARY, true).apply { gravity = Gravity.CENTER })
         resultText = label(bestText(), 20f, Theme.TEXT_PRIMARY).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(14)) }
-        root.addView(resultText)
+        centreCol.addView(resultText)
         val btns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         btns.addView(Button(this).apply {
-            text = "Arm timer"; textSize = 19f; minHeight = dp(72); minWidth = dp(220)
+            text = "Arm timer"; textSize = 17f; minHeight = dp(64); minWidth = dp(150)
             setOnClickListener { arm() } })
         btns.addView(Button(this).apply {
-            text = "Go again"; textSize = 19f; minHeight = dp(72); minWidth = dp(220)
+            text = "Go again"; textSize = 17f; minHeight = dp(64); minWidth = dp(150)
             setOnClickListener { arm() } })
-        root.addView(btns)
+        centreCol.addView(btns)
+        gauges.addView(speedCol); gauges.addView(centreCol); gauges.addView(rpmCol)
+        root.addView(gauges)
         root.addView(label("Timer uses GPS speed (OBD speed when connected). " +
             "Use only where safe and legal — never on public roads in traffic.",
             14f, Theme.TEXT_SECONDARY).apply {
