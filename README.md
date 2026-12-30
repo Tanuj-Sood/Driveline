@@ -60,6 +60,11 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.4.2
+- Per-brand chrome emblems hand-drawn in code for every make in the library
+  (Honda, Toyota, Suzuki, Hyundai, Kia, MG, Changan) — recognisable shapes
+  with metallic finish on startup, home, car picker and setup
+
 ### v0.4.1
 - Glossy black paint that stays visible: charcoal-black base, rim highlights, studio backdrop glow and feathered car edges
 - Proper chrome emblem with tapered H, shine sweep and blinking glow on startup; headlights blink during reveal
