@@ -18,6 +18,7 @@ class BrandBadgeView @JvmOverloads constructor(
 ) : View(context, attrs) {
     var brand: String = ""
         set(v) { field = v; invalidate() }
+    var chrome: Boolean = false
     var accent: Int = Prefs.ACCENTS[0]
         set(v) { field = v; invalidate() }
 
@@ -39,6 +40,34 @@ class BrandBadgeView @JvmOverloads constructor(
         if (w == 0f || h == 0f || brand.isBlank()) return
         val cx = w / 2; val cy = h / 2
         val r = minOf(w, h) / 2 - 4f
+        if (chrome) {
+            // Original chrome emblem: rounded-rect outline, metallic
+            // gradient stroke, brand initial in chrome lettering.
+            val rect = RectF(cx - r * 1.25f, cy - r * 0.82f, cx + r * 1.25f, cy + r * 0.82f)
+            fill.shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom,
+                intArrayOf(0xFF2A2F36.toInt(), 0xFF0B0D10.toInt(), 0xFF1C2129.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(rect, r * 0.28f, r * 0.28f, fill)
+            fill.shader = null
+            ring.shader = android.graphics.LinearGradient(rect.left, rect.top,
+                rect.right, rect.bottom,
+                intArrayOf(0xFFF8FAFC.toInt(), 0xFF8A939E.toInt(),
+                    0xFFE8EDF2.toInt(), 0xFF5B646E.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP)
+            ring.strokeWidth = r * 0.06f
+            canvas.drawRoundRect(rect, r * 0.28f, r * 0.28f, ring)
+            ring.shader = null
+            textPaint.shader = android.graphics.LinearGradient(0f, cy - r * 0.5f,
+                0f, cy + r * 0.5f,
+                intArrayOf(0xFFFFFFFF.toInt(), 0xFF9AA5B1.toInt(), 0xFFE8EDF2.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP)
+            textPaint.textSize = r * 0.95f
+            val initial = brand.trim().take(1).uppercase()
+            val baseline = cy - (textPaint.descent() + textPaint.ascent()) / 2
+            canvas.drawText(initial, cx, baseline, textPaint)
+            textPaint.shader = null
+            return
+        }
         // Roundel: dark disc, accent ring, thin inner ring.
         fill.color = 0xE6101620.toInt()
         canvas.drawCircle(cx, cy, r, fill)

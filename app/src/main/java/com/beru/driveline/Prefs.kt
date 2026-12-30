@@ -49,6 +49,20 @@ object Prefs {
         p(c).edit().putString("carPlayPkg", pkg).apply()
     fun saveAndroidAutoPackage(c: Context, pkg: String?) =
         p(c).edit().putString("androidAutoPkg", pkg).apply()
+    /** Bottom pill choices, comma-separated keys. */
+    val PILL_OPTIONS = listOf("drive", "date", "weather", "speed",
+        "rpm", "coolant", "battery", "fuel")
+    fun pills(c: Context): List<String> =
+        (p(c).getString("pills", "drive,date,weather") ?: "drive,date,weather")
+            .split(",").filter { it in PILL_OPTIONS }.ifEmpty { listOf("drive", "date", "weather") }
+    fun savePills(c: Context, pills: List<String>) =
+        p(c).edit().putString("pills", pills.joinToString(",")).apply()
+    fun obdMode(c: Context) = p(c).getString("obdMode", "off") ?: "off"
+    fun saveObdMode(c: Context, m: String) = p(c).edit().putString("obdMode", m).apply()
+    fun obdHost(c: Context) = p(c).getString("obdHost", "192.168.0.10") ?: "192.168.0.10"
+    fun obdPort(c: Context) = p(c).getInt("obdPort", 35000)
+    fun saveObdWifi(c: Context, host: String, port: Int) =
+        p(c).edit().putString("obdHost", host).putInt("obdPort", port).apply()
     fun setupDone(c: Context) = p(c).getBoolean("setupDone", false)
 
     fun save(c: Context, name: String, accent: Int, chime: Boolean, voice: Boolean,

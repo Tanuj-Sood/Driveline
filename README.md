@@ -57,6 +57,20 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.3.1
+- Crash-proof startup on Android Go / older head units: the maps WebView is
+  now created lazily after the home screen is visible (units without a
+  WebView provider no longer crash on launch; tap-to-open maps fallback
+  shows instead), app-drawer package scan moved off the UI thread and out
+  of startup, and voice/weather/media/paint subsystems can no longer kill
+  launch. A last-resort fallback home guarantees clock/Apps/Settings.
+- Speed gauge with GPS km/h on the home screen (tap gauge to allow
+  location; shows 0 without a fix), Navigation dock label, big red play
+  button and "Nothing playing / Tap to allow music access" empty state.
+- Signing key is now persistent across builds so updates install over the
+  previous version. Note: if updating from v0.2.0 fails to install,
+  uninstall Driveline once, then install v0.3.1 (settings will reset).
+
 ### v0.3.0
 - New home layout: greeting/clock/weather + animated car hero with brand
   badge; right side has a prominent Apps button top-right, maps panel at

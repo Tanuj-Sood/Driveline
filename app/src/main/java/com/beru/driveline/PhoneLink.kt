@@ -33,7 +33,8 @@ object PhoneLink {
 
     fun launchableApps(activity: Activity): List<ResolveInfo> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return activity.packageManager.queryIntentActivities(intent, 0)
+        return try { activity.packageManager.queryIntentActivities(intent, 0) }
+            catch (_: Throwable) { emptyList() }
             .filter { it.activityInfo.packageName != activity.packageName }
             .distinctBy { it.activityInfo.packageName }
             .sortedBy { it.loadLabel(activity.packageManager).toString().lowercase() }

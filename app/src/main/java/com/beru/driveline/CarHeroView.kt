@@ -53,7 +53,7 @@ class CarHeroView @JvmOverloads constructor(
                 .bufferedReader().use { it.readText() }
             val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } catch (_: Exception) { null }
+        } catch (_: Throwable) { null }
         renderCache = model.id to bmp
         return bmp
     }
@@ -74,7 +74,7 @@ class CarHeroView @JvmOverloads constructor(
         if (tintingKey == key) return null
         tintingKey = key
         thread {
-            val out = try { applyPaint(base, paintColor) } catch (_: Exception) { null }
+            val out = try { applyPaint(base, paintColor) } catch (_: Throwable) { null }
             Handler(Looper.getMainLooper()).post {
                 if (tintingKey == key) {
                     tintedCache = key to out; tintingKey = null; invalidate()
@@ -82,6 +82,13 @@ class CarHeroView @JvmOverloads constructor(
             }
         }
         return null
+    }
+
+    /** Cap tint work at 640px wide: per-pixel loop must stay cheap on Go units. */
+    private fun downscale(b: Bitmap): Bitmap {
+        if (b.width <= 640) return b
+        val h = (b.height * 640f / b.width).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(b, 640, h, true)
     }
 
     private fun applyPaint(base: Bitmap, paint: Int): Bitmap {
@@ -150,6 +157,17 @@ class CarHeroView @JvmOverloads constructor(
             val dw = bmp.width * scale; val dh = bmp.height * scale
             val rect = RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2)
             canvas.drawBitmap(bmp, null, rect, bmpPaint)
+            // Floor reflection: flipped, faded copy below the car.
+            try {
+                val refl = RectF(rect.left, rect.bottom - dh * 0.02f,
+                    rect.right, rect.bottom + dh * 0.30f)
+                canvas.save()
+                canvas.clipRect(refl)
+                val fade = Paint(bmpPaint).apply { alpha = 52 }
+                canvas.scale(1f, -1f, 0f, rect.bottom - dh * 0.02f)
+                canvas.drawBitmap(bmp, null, rect, fade)
+                canvas.restore()
+            } catch (_: Throwable) { }
             drawSweep(canvas, rect)
             return
         }

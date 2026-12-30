@@ -122,6 +122,7 @@ open class SettingsActivity : Activity() {
             Toast.makeText(this, "Car photo removed", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.homeButton).setOnClickListener { requestHome() }
+        buildObdAndWidgetsSection()
         val save = findViewById<Button>(R.id.saveButton)
         if (isSetup) save.text = "Finish setup"
         save.setOnClickListener {
@@ -133,6 +134,82 @@ open class SettingsActivity : Activity() {
             if (isSetup) Prefs.markSetupDone(this)
             finish()
         }
+    }
+
+    /** OBD adapter panel + Home widgets (bottom pills) picker. */
+    private fun buildObdAndWidgetsSection() {
+        try {
+            val saveBtn = findViewById<Button>(R.id.saveButton)
+            val root = saveBtn.parent as? LinearLayout ?: return
+            val density = resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+            fun heading(t: String) = android.widget.TextView(this).apply {
+                text = t; textSize = 20f; setTextColor(Theme.TEXT_PRIMARY)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, dp(28), 0, dp(8)) }
+            fun note(t: String) = android.widget.TextView(this).apply {
+                text = t; textSize = 15f; setTextColor(Theme.TEXT_SECONDARY) }
+            val section = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL }
+            section.addView(heading("OBD adapter (ELM327)"))
+            val status = note("Status: " + Obd.status)
+            section.addView(status)
+            val hostInput = EditText(this).apply {
+                setText(Prefs.obdHost(this@SettingsActivity)); hint = "Wi-Fi host"
+                textSize = 18f; setTextColor(Theme.TEXT_PRIMARY); minHeight = dp(60) }
+            val portInput = EditText(this).apply {
+                setText(Prefs.obdPort(this@SettingsActivity).toString())
+                hint = "Port"; textSize = 18f; setTextColor(Theme.TEXT_PRIMARY)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER; minHeight = dp(60) }
+            section.addView(hostInput); section.addView(portInput)
+            fun obdButton(text: String, action: () -> Unit) = Button(this).apply {
+                this.text = text; minHeight = dp(64)
+                setOnClickListener { try { action() } catch (_: Throwable) { }
+                    status.text = "Status: " + Obd.status } }
+            section.addView(obdButton("Connect Wi-Fi OBD") {
+                val host = hostInput.text.toString().trim()
+                    .ifBlank { "192.168.0.10" }
+                val port = portInput.text.toString().toIntOrNull() ?: 35000
+                Prefs.saveObdWifi(this, host, port); Prefs.saveObdMode(this, "wifi")
+                Obd.connectWifi(host, port)
+                Toast.makeText(this, "Connecting to $host:$port…",
+                    Toast.LENGTH_SHORT).show() })
+            section.addView(obdButton("Connect Bluetooth OBD") {
+                if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                    checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(
+                        android.Manifest.permission.BLUETOOTH_CONNECT), 81)
+                }
+                Prefs.saveObdMode(this, "bluetooth")
+                Obd.connectBluetooth(this, null)
+                Toast.makeText(this, "Connecting Bluetooth OBD…",
+                    Toast.LENGTH_SHORT).show() })
+            section.addView(obdButton("Disconnect OBD") {
+                Prefs.saveObdMode(this, "off"); Obd.disconnect() })
+            section.addView(heading("Home widgets (bottom pills)"))
+            section.addView(note("Choose up to 4 pills shown under the car."))
+            val labels = mapOf("drive" to "Drive time", "date" to "Date",
+                "weather" to "Outside weather", "speed" to "Speed (GPS)",
+                "rpm" to "RPM (OBD)", "coolant" to "Coolant (OBD)",
+                "battery" to "Battery (OBD)", "fuel" to "Fuel (OBD)")
+            val chosen = Prefs.pills(this).toMutableList()
+            Prefs.PILL_OPTIONS.forEach { key ->
+                section.addView(Switch(this).apply {
+                    text = labels[key]; textSize = 18f
+                    setTextColor(Theme.TEXT_PRIMARY); minHeight = dp(60)
+                    isChecked = key in chosen
+                    setOnCheckedChangeListener { _, on ->
+                        if (on) { if (chosen.size >= 4) {
+                                Toast.makeText(this@SettingsActivity,
+                                    "Max 4 pills", Toast.LENGTH_SHORT).show()
+                                isChecked = false
+                            } else chosen.add(key) }
+                        else chosen.remove(key)
+                        Prefs.savePills(this@SettingsActivity, chosen) } })
+            }
+            root.addView(section, root.indexOfChild(saveBtn))
+        } catch (_: Throwable) { }
     }
 
     override fun onResume() {
@@ -177,8 +254,4 @@ open class SettingsActivity : Activity() {
             Toast.makeText(this, "Car photo set", Toast.LENGTH_SHORT).show()
         }
     }
-}
-
-class SetupActivity : SettingsActivity() {
-    override val isSetup get() = true
 }
