@@ -13,3 +13,4 @@ captures/
 *.keystore
 .idea/
 .DS_Store
+assets_raw/

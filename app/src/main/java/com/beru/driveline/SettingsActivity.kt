@@ -7,11 +7,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.Toast
 
@@ -35,10 +33,11 @@ open class SettingsActivity : Activity() {
         chime.isChecked = Prefs.chime(this)
         val voice = findViewById<Switch>(R.id.voiceSwitch)
         voice.isChecked = Prefs.voice(this)
-        val spinner = findViewById<Spinner>(R.id.carStyleSpinner)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            Prefs.CAR_STYLES)
-        spinner.setSelection(Prefs.carStyle(this))
+        val carModelButton = findViewById<Button>(R.id.carModelButton)
+        carModelButton.text = "Car: " + CarLibrary.byId(Prefs.carModelId(this)).label
+        carModelButton.setOnClickListener {
+            startActivity(Intent(this, CarPickerActivity::class.java))
+        }
 
         val row = findViewById<LinearLayout>(R.id.accentRow)
         val density = resources.displayMetrics.density
@@ -86,11 +85,17 @@ open class SettingsActivity : Activity() {
         save.setOnClickListener {
             Prefs.save(this, nameInput.text.toString().trim(), selectedAccent,
                 chime.isChecked, voice.isChecked, greetingInput.text.toString().trim(),
-                logoInput.text.toString().trim(), spinner.selectedItemPosition,
+                logoInput.text.toString().trim(), Prefs.carStyle(this),
                 cityInput.text.toString())
             if (isSetup) Prefs.markSetupDone(this)
             finish()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        findViewById<Button>(R.id.carModelButton)?.text =
+            "Car: " + CarLibrary.byId(Prefs.carModelId(this)).label
     }
 
     private fun requestHome() {

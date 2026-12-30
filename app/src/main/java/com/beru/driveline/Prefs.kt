@@ -20,6 +20,7 @@ object Prefs {
     fun greeting(c: Context) = p(c).getString("greeting", "Welcome back, {name}") ?: "Welcome back, {name}"
     fun logoText(c: Context) = p(c).getString("logo", "DRIVELINE") ?: "DRIVELINE"
     fun carStyle(c: Context) = p(c).getInt("carStyle", 0).coerceIn(0, CAR_STYLES.lastIndex)
+    fun carModelId(c: Context) = p(c).getString("carModel", null)
     fun carPhoto(c: Context) = p(c).getString("carPhoto", null)
     fun city(c: Context) = p(c).getString("city", "") ?: ""
     fun setupDone(c: Context) = p(c).getBoolean("setupDone", false)
@@ -32,6 +33,8 @@ object Prefs {
             .putString("logo", logo.ifBlank { "DRIVELINE" })
             .putInt("carStyle", carStyle).putString("city", city.trim()).apply()
     }
+    fun saveCarModel(c: Context, id: String) =
+        p(c).edit().putString("carModel", id).apply()
     fun saveCarPhoto(c: Context, uri: String?) =
         p(c).edit().putString("carPhoto", uri).apply()
     fun markSetupDone(c: Context) = p(c).edit().putBoolean("setupDone", true).apply()

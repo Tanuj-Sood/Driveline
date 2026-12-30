@@ -95,7 +95,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         findViewById<TextView>(R.id.greeting).text = Prefs.greetingText(this)
         val hero = findViewById<CarHeroView>(R.id.carHero)
         hero.accent = Prefs.accent(this)
-        hero.style = Prefs.carStyle(this)
+        hero.model = CarLibrary.byId(Prefs.carModelId(this))
         hero.photo = loadCarPhoto()
         handler.post(tick)
     }

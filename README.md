@@ -21,8 +21,15 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
   (`Welcome back, {name}` by default).
 - **Startup logo + welcome sound** — your own logo text on a startup splash,
   with an optional chime.
-- **Your car, centre stage** — pick a body style (sedan, hatchback, SUV,
-  sports) and paint colour, or use a photo of your own car.
+- **Your car, centre stage** — per-model car library (31 models, searchable,
+  grouped by brand) with original photorealistic studio renders and paint
+  colours applied in-app, or use a
+  photo of your own car. Models: Changan Alsvin; Honda BR-V, City (2009,
+  2021), Civic (1992, 1999, Reborn 2006–2011, 2012, 2016, 2022), HR-V 2022,
+  N-WGN; Hyundai Elantra 2021, Sonata (2021, 2024); Kia Sportage 2019;
+  MG HS; Suzuki Alto 2019, Cultus (2000, 2017), Swift (2010, 2022),
+  Wagon R 2014; Toyota Corolla (2008, 2014, 2017), Fortuner 2021,
+  Hilux Rocco, Land Cruiser 300, Premio, Yaris 2020.
 - **Clock & date**, large and glanceable.
 - **Weather widget** — keyless, set your city once; works offline-gracefully.
 - **Maps shortcut** — opens your unit's maps/navigation app.
@@ -37,7 +44,7 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 - OBD-II live engine data (RPM, speed, coolant temperature) via Bluetooth
   dongle.
-- Richer car library and paint finishes.
+- More car models and paint finishes.
 - Voice greeting sound packs and recorded welcome clips.
 - A Rust core module for performance-critical parsing, if/when it earns its
   place — the UI stays native Kotlin.
@@ -101,7 +108,9 @@ included:
 app/src/main/java/com/beru/driveline/
   MainActivity.kt      home screen: greeting, clock, car hero, widgets, drawer
   SettingsActivity.kt  settings + setup wizard (SetupActivity)
-  CarHeroView.kt       drawn car silhouettes / your photo
+  CarLibrary.kt        per-model car library (31 models, original renders)
+  CarPickerActivity.kt searchable car picker with preview
+  CarHeroView.kt       drawn per-model car render / your photo
   Weather.kt           keyless weather lookup
   Prefs.kt             settings storage
 ```
@@ -127,5 +136,10 @@ Android you can. Design changes should follow the tokens above.
 
 ## Licence
 
-To be decided by the maintainer. Until a licence file lands, all rights
-reserved; testing and feedback are warmly welcomed.
+Driveline is proprietary software. Copyright (c) 2026 Tanuj Sood.
+All rights reserved.
+
+You may download and install Driveline for personal testing on your own
+Android head unit and report issues or feedback. Copying, redistribution,
+commercial use, and distribution of modified versions require prior written
+permission. See [LICENSE](LICENSE) for the full terms.

@@ -18,7 +18,9 @@ object Weather {
                     "https://geocoding-api.open-meteo.com/v1/search?count=1&name=" +
                         URLEncoder.encode(city, "UTF-8")).readText())
                 val first = geo.optJSONArray("results")?.optJSONObject(0)
-                    ?: return@thread post(callback, "City not found: $city")
+                if (first == null) {
+                    post(callback, "City not found: $city"); return@thread
+                }
                 val lat = first.getDouble("latitude"); val lon = first.getDouble("longitude")
                 val wx = JSONObject(URL(
                     "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -30,8 +32,9 @@ object Weather {
             post(callback, result)
         }
     }
-    private fun post(cb: (String) -> Unit, s: String) =
+    private fun post(cb: (String) -> Unit, s: String) {
         Handler(Looper.getMainLooper()).post { cb(s) }
+    }
     private fun describe(code: Int) = when (code) {
         0 -> "Clear"; 1, 2 -> "Partly cloudy"; 3 -> "Overcast"
         45, 48 -> "Fog"; in 51..57 -> "Drizzle"; in 61..67 -> "Rain"
