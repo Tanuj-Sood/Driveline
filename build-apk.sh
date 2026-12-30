@@ -16,7 +16,7 @@ $BT/aapt2 compile --dir app/src/main/res -o $OUT/res.zip
 sed 's|<manifest |<manifest package="com.beru.driveline" |' app/src/main/AndroidManifest.xml > $OUT/AndroidManifest.xml
 $BT/aapt2 link -o $OUT/base.apk -I $AJAR --manifest $OUT/AndroidManifest.xml \
   --java $OUT/gen --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 7 --version-name 0.4.2 -A app/src/main/assets $OUT/res.zip
+  --version-code 8 --version-name 0.4.3 -A app/src/main/assets $OUT/res.zip
 mkdir -p $OUT/gen
 # Compile failure MUST fail the build (a masked error once shipped an APK
 # with no app classes that would not boot).

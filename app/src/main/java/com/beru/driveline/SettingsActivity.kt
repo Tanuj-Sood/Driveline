@@ -208,6 +208,74 @@ open class SettingsActivity : Activity() {
                         else chosen.remove(key)
                         Prefs.savePills(this@SettingsActivity, chosen) } })
             }
+
+            // ---- Offline maps, saved places, BT diagnostics, date ----
+            section.addView(heading("Offline maps"))
+            val packStatus = note("")
+            fun refreshPack() {
+                val mb = OfflineMaps.storageBytes(this) / (1024 * 1024)
+                val at = Prefs.mapPackAt(this)
+                packStatus.text = if (at > 0)
+                    "Pack saved · $mb MB · ${OfflineMaps.tileCount(this)} tiles. " +
+                    "Map + GPS work offline; routing/search need internet."
+                else "No offline pack yet ($mb MB cached). Connect Wi-Fi/hotspot " +
+                    "once and download the area around your car."
+            }
+            refreshPack(); section.addView(packStatus)
+            section.addView(obdButton("Download offline map pack (around car)") {
+                val lat = Prefs.lastLat(this).toDouble()
+                val lon = Prefs.lastLon(this).toDouble()
+                if (lat == 0.0 && lon == 0.0) {
+                    Toast.makeText(this, "No GPS position yet — open the map once outdoors",
+                        Toast.LENGTH_LONG).show()
+                } else {
+                    packStatus.text = "Downloading… keep Wi-Fi on"
+                    Thread {
+                        val msg = OfflineMaps.downloadPack(this, lat, lon) { d, t, b ->
+                            runOnUiThread { packStatus.text =
+                                "Downloading map pack… $d/$t (${b/(1024*1024)} MB)" }
+                        }
+                        runOnUiThread { packStatus.text = msg; refreshPack() }
+                    }.start()
+                }
+            })
+            section.addView(obdButton("Delete offline map pack") {
+                OfflineMaps.clearPack(this); refreshPack() })
+            section.addView(heading("Saved places (offline search)"))
+            section.addView(note("Save current GPS position as Home or Work. " +
+                "Destinations you navigate to are saved automatically."))
+            fun saveHere(name: String) {
+                val lat = Prefs.lastLat(this).toDouble()
+                val lon = Prefs.lastLon(this).toDouble()
+                if (lat == 0.0 && lon == 0.0) Toast.makeText(this,
+                    "No GPS position yet", Toast.LENGTH_LONG).show()
+                else { SavedPlaces.save(this, SavedPlaces.Place(name, lat, lon))
+                    Toast.makeText(this, "$name saved", Toast.LENGTH_SHORT).show() }
+            }
+            section.addView(obdButton("Save here as Home") { saveHere("Home") })
+            section.addView(obdButton("Save here as Work") { saveHere("Work") })
+            section.addView(heading("Bluetooth diagnostics"))
+            val btDiag = note(BluetoothMusic.diagnostics(this))
+            section.addView(btDiag)
+            section.addView(obdButton("Refresh Bluetooth diagnostics") {
+                BluetoothMusic.refresh(this); btDiag.text =
+                    BluetoothMusic.diagnostics(this) })
+            section.addView(obdButton("Open Bluetooth music app") {
+                if (!BluetoothMusic.launchBtMusicApp(this)) Toast.makeText(this,
+                    "No Bluetooth music app found on this unit",
+                    Toast.LENGTH_LONG).show() })
+            section.addView(heading("Date & time"))
+            section.addView(note(
+                if (TimeFix.usingGpsTime)
+                    "Unit date was wrong — showing GPS-corrected date/time. " +
+                    "Set the correct date in Android Settings when you can."
+                else "System date looks correct. If it is ever wrong, " +
+                    "Driveline corrects the display from GPS time."))
+            section.addView(obdButton("Open Android date settings") {
+                try { startActivity(Intent(Settings.ACTION_DATE_SETTINGS)) }
+                catch (_: Throwable) { Toast.makeText(this,
+                    "Date settings unavailable", Toast.LENGTH_SHORT).show() } })
+
             root.addView(section, root.indexOfChild(saveBtn))
         } catch (_: Throwable) { }
     }

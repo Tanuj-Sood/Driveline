@@ -60,6 +60,16 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.4.3
+- Bigger emblem: large centred startup emblem that stays visible, larger home
+  emblem, small emblem over the car grille
+- Offline map packs: download tiles around the car once on Wi-Fi (Settings,
+  120 MB cap, progress); widget/navigation show cached map + GPS offline,
+  saved Home/Work/favourites search offline, auto-retry when internet returns
+- Deeper Bluetooth music detection (profile proxies, audio devices, AVRCP
+  sessions, vendor BT-music app launch) + Bluetooth diagnostics in Settings
+- Wrong unit date corrected on screen from GPS time, with Settings prompt
+
 ### v0.4.2
 - Per-brand chrome emblems hand-drawn in code for every make in the library
   (Honda, Toyota, Suzuki, Hyundai, Kia, MG, Changan) — recognisable shapes

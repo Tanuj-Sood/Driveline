@@ -158,12 +158,13 @@ class PhoneActivity : Activity() {
     private fun refreshStatus() {
         if (!::statusView.isInitialized) return
         val s = BluetoothLink.state(this)
+        val btMusic = BluetoothMusic.connected(this)
         statusView.text = when {
-            !s.adapterOn -> "Bluetooth is off — turn it on in Bluetooth settings " +
+            !s.adapterOn && !btMusic -> "Bluetooth is off — turn it on in Bluetooth settings " +
                 "and pair your phone."
-            s.a2dpConnected || s.headsetConnected ->
-                "Connected" + (s.deviceName?.let { " · $it" } ?: "") +
-                    (if (s.a2dpConnected) "\nBluetooth music ready" else "") +
+            btMusic || s.a2dpConnected || s.headsetConnected ->
+                "Connected" + (BluetoothMusic.deviceName(this)?.let { " · $it" } ?: "") +
+                    (if (btMusic || s.a2dpConnected) "\nBluetooth music ready — tap play on home" else "") +
                     (if (s.headsetConnected) "\nHands-free calling ready" else "")
             else -> "Bluetooth on, no phone connected" +
                 (s.deviceName?.let { " (paired: $it)" } ?: "") +

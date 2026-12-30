@@ -67,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var weatherLine: TextView
     private lateinit var hero: CarHeroView
     private lateinit var heroBadge: BrandBadgeView
+    private var grilleBadge: BrandBadgeView? = null
     private lateinit var modelLabel: TextView
     private lateinit var trimLabel: TextView
     private lateinit var musicTitle: TextView
@@ -103,7 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val tick = object : Runnable {
         override fun run() {
-            val now = Date()
+            val now = TimeFix.now()
             if (::clock.isInitialized) {
                 clock.text = SimpleDateFormat(
                     if (Prefs.clock12(this@MainActivity)) "h:mm a" else "HH:mm",
@@ -154,6 +155,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else {
             animateHeroIn()
             loadMapDelayed()
+        }
+        try { BluetoothMusic.refresh(this) } catch (_: Throwable) { }
+        // Auto-retry map tiles when connectivity returns.
+        try {
+            val filter = android.content.IntentFilter(
+                @Suppress("DEPRECATION")
+                android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+            registerReceiver(connectivityReceiver, filter)
+        } catch (_: Throwable) { }
+    }
+
+    private val connectivityReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?,
+                               i: android.content.Intent?) {
+            try {
+                if (hasInternet()) { mapView?.retryTiles(); updateMapInfo() }
+            } catch (_: Throwable) { }
         }
     }
 
@@ -214,6 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         hero.model = model
         hero.photo = loadCarPhoto()
         heroBadge.brand = model.brand
+            grilleBadge?.brand = model.brand
         heroBadge.accent = Prefs.accent(this)
         modelLabel.text = model.model.uppercase()
         if (::trimLabel.isInitialized) trimLabel.text =
@@ -262,6 +281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(connectivityReceiver) } catch (_: Throwable) { }
         mapView = null
         try { tts?.shutdown() } catch (_: Throwable) { }
         super.onDestroy()
@@ -411,7 +431,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         weatherLine = label("", 14f, Theme.TEXT_SECONDARY)
         col.addView(greetingView)
         heroBadge = BrandBadgeView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(132), dp(74)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(196), dp(110)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL } }
         col.addView(heroBadge)
         trimLabel = label("", 13f, Theme.TEXT_SECONDARY).apply {
@@ -428,7 +448,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             addView(hero, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Small emblem over the car's grille area (front of car, left).
+            grilleBadge = BrandBadgeView(this@MainActivity).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(84), dp(48),
+                    Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                    leftMargin = dp(26) } }
+            addView(grilleBadge) }
         col.addView(heroFrame)
         val pills = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -738,8 +764,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chip.text = when {
             map == null -> "Map loading…"
             !map.locationAllowed -> "Location off — tap map, allow location"
-            !hasInternet() && !map.tilesDrawn ->
-                "No internet — connect Wi-Fi/hotspot, tap to retry"
+            !hasInternet() && map.tilesDrawn ->
+                "Offline map · GPS" + if (map.hasFix) " ready" else " searching…"
+            !hasInternet() ->
+                "Offline — download map pack in Settings (needs Wi-Fi once)"
             map.fetchFailed && !map.tilesDrawn ->
                 "Map couldn't load — tap to retry"
             !map.hasFix -> "GPS searching…"
@@ -934,8 +962,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // the inbuilt player is idle); inbuilt library otherwise.
         val ext = activeController()
         val extPlaying = ext?.playbackState?.state == PlaybackState.STATE_PLAYING
-        val bt = BluetoothLink.state(this)
-        if (!MusicPlayer.isPlaying() && (extPlaying || bt.a2dpConnected)) {
+        if (!MusicPlayer.isPlaying() && (extPlaying || BluetoothMusic.connected(this))) {
             if (ext != null) {
                 try {
                     val tc = ext.transportControls
@@ -1091,11 +1118,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
                 musicArt.setImageResource(R.drawable.ic_music)
             }
-        } else if (BluetoothLink.state(this).a2dpConnected) {
-            val btName = BluetoothLink.state(this).deviceName
-            musicTitle.text = "Bluetooth music"
-            musicArtist.text = btName?.let { "From $it · play on your phone" }
-                ?: "Play on your phone — controls work here"
+        } else if (BluetoothMusic.connected(this)) {
+            val btName = BluetoothMusic.deviceName(this)
+            musicTitle.text = "Bluetooth connected"
+            musicArtist.text = btName?.let { "$it · tap play" }
+                ?: "Tap play — music from your phone"
             if (::playerTitle.isInitialized) {
                 playerTitle.text = "Bluetooth music"
                 playerArtist.text = musicArtist.text
@@ -1338,7 +1365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val emblem = BrandBadgeView(this).apply {
             brand = model.brand; chrome = true
             accent = Prefs.accent(this@MainActivity)
-            layoutParams = LinearLayout.LayoutParams(dp(280), dp(170)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(380), dp(228)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL } }
         val line = View(this).apply {
             background = GradientDrawable(
@@ -1408,7 +1435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             start() }
         line.alpha = 0f; line.scaleX = 0.1f
         line.animate().alpha(1f).scaleX(1f).setDuration(700).setStartDelay(700).start()
-        emblem.animate().alpha(0.25f).setDuration(600).setStartDelay(1200).start()
+        emblem.animate().alpha(0.85f).setDuration(600).setStartDelay(2100).start()
         // Silhouette + headlights, then full reveal.
         splashCar.animate().alpha(0.18f).setDuration(500).setStartDelay(1300).start()
         // Headlights blink twice, then stay for the reveal.

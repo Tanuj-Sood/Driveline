@@ -276,13 +276,31 @@ class NavActivity : Activity() {
             return
         }
         hideKeyboard()
+        // Offline: saved places (Home/Work/favourites) still work.
+        if (!OfflineMaps.hasInternet(this)) {
+            val saved = SavedPlaces.search(this, query)
+                .map { Place(it.name, GeoPoint(it.lat, it.lon)) }
+            if (saved.isEmpty()) {
+                toast("Offline — no saved place matches. " +
+                    "Save Home/Work in Settings, or connect Wi-Fi to search.")
+            } else {
+                places = saved
+                showResults(saved)
+            }
+            return
+        }
         toast("Searching…")
         NavEngine.search(query) { results ->
             if (isFinishing) return@search
             places = results
             if (results.isEmpty()) {
-                resultsList.visibility = View.GONE
-                toast("No results. Check spelling or internet.")
+                val saved = SavedPlaces.search(this, query)
+                    .map { Place(it.name, GeoPoint(it.lat, it.lon)) }
+                if (saved.isNotEmpty()) { places = saved; showResults(saved) }
+                else {
+                    resultsList.visibility = View.GONE
+                    toast("No results. Check spelling or internet.")
+                }
             } else {
                 resultsList.adapter = object : ArrayAdapter<Place>(
                     this, android.R.layout.simple_list_item_1, results
@@ -306,6 +324,21 @@ class NavActivity : Activity() {
         }
     }
 
+    private fun showResults(results: List<Place>) {
+        resultsList.adapter = object : ArrayAdapter<Place>(
+            this, android.R.layout.simple_list_item_1, results) {
+            override fun getView(position: Int, convertView: View?,
+                                 parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.text = "★ " + (getItem(position)?.name ?: "")
+                view.setTextColor(Color.WHITE); view.textSize = 16f
+                view.setPadding(dp(16), dp(14), dp(16), dp(14)); view.maxLines = 2
+                return view
+            }
+        }
+        resultsList.visibility = View.VISIBLE
+    }
+
     private fun selectPlace(place: Place) {
         resultsList.visibility = View.GONE
         hideKeyboard()
@@ -319,6 +352,9 @@ class NavActivity : Activity() {
         remainingM = null
         etaS = null
         NavState.notify()
+        // Remember as a favourite for offline search.
+        try { SavedPlaces.save(this, SavedPlaces.Place(
+            place.name, place.point.lat, place.point.lon)) } catch (_: Throwable) { }
         routeToDestination()
     }
 
@@ -361,6 +397,11 @@ class NavActivity : Activity() {
     }
 
     private fun requestRoute(from: GeoPoint, to: GeoPoint, reroute: Boolean) {
+        if (!OfflineMaps.hasInternet(this)) {
+            toast("Offline — map and GPS work, routing needs internet. " +
+                "Destination is pinned on the map.")
+            return
+        }
         if (routingInFlight) return
         routingInFlight = true
         if (reroute) toast("Re-routing…")

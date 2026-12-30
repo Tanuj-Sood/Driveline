@@ -96,6 +96,7 @@ class OsmMapView @JvmOverloads constructor(
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             lastLocation = location
+            try { TimeFix.onGpsTime(location.time) } catch (_: Throwable) { }
             try { Prefs.saveLastLocation(context, location.latitude, location.longitude) } catch (_: Throwable) { }
             // Follow GPS, except in widget mode with a route: there the
             // whole route stays framed instead of chasing the dot.
@@ -295,6 +296,8 @@ class OsmMapView @JvmOverloads constructor(
         private set
     val hasFix: Boolean get() = lastLocation != null
     val fetchFailed: Boolean get() = fetchFailedOnce
+    val centreLat: Double get() = centerLat
+    val centreLon: Double get() = centerLon
     val locationAllowed: Boolean get() = hasLocationPermission()
 
     /** Clear tile-failure backoff and redraw (widget retry button). */
@@ -746,16 +749,19 @@ class OsmMapView @JvmOverloads constructor(
 
     /** Disk cache first, then network. Blocking; runs on the tile executor. */
     private fun loadTile(appContext: Context, z: Int, x: Int, y: Int): Bitmap? {
-        val dir = File(File(File(appContext.cacheDir, "osm-tiles"), z.toString()), x.toString())
-        val file = File(dir, "$y.png")
-        if (file.isFile && file.length() > 0) {
-            try {
-                val fromDisk = BitmapFactory.decodeFile(file.absolutePath)
-                if (fromDisk != null) return fromDisk
-            } catch (e: Exception) {
-                // Corrupt cache entry: fall through and refetch.
+        // Offline pack (filesDir, persistent) first, then legacy cacheDir.
+        for (root in listOf(appContext.filesDir, appContext.cacheDir)) {
+            val f = File(File(File(File(root, "osm-tiles"), z.toString()),
+                x.toString()), "$y.png")
+            if (f.isFile && f.length() > 0) {
+                try {
+                    val fromDisk = BitmapFactory.decodeFile(f.absolutePath)
+                    if (fromDisk != null) return fromDisk
+                } catch (e: Exception) { /* corrupt: try next / refetch */ }
             }
         }
+        val dir = File(File(File(appContext.filesDir, "osm-tiles"), z.toString()), x.toString())
+        val file = File(dir, "$y.png")
 
         var conn: HttpURLConnection? = null
         try {

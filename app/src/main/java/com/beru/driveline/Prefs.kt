@@ -83,6 +83,15 @@ object Prefs {
         p(c).edit().putString("eqPreset", preset).putString("eqBands", bands)
             .putInt("eqBass", bass).putInt("eqVirt", virt).apply()
     fun setupDone(c: Context) = p(c).getBoolean("setupDone", false)
+    fun savedPlaces(c: Context): List<String> =
+        (p(c).getString("savedPlaces", "") ?: "").split("\n").filter { it.isNotBlank() }
+    fun saveSavedPlaces(c: Context, places: List<String>) =
+        p(c).edit().putString("savedPlaces", places.joinToString("\n")).apply()
+    fun mapPackAt(c: Context) = p(c).getLong("mapPackAt", 0L)
+    fun saveMapPack(c: Context, lat: Double, lon: Double, at: Long) =
+        p(c).edit().putFloat("mapPackLat", lat.toFloat())
+            .putFloat("mapPackLon", lon.toFloat()).putLong("mapPackAt", at).apply()
+    fun clearMapPack(c: Context) = p(c).edit().remove("mapPackAt").apply()
 
     fun save(c: Context, name: String, accent: Int, chime: Boolean, voice: Boolean,
              greeting: String, logo: String, carStyle: Int, city: String) {
