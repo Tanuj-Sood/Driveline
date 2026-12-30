@@ -35,13 +35,16 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 - **Clock & date**, large and glanceable; 12-hour AM/PM by default,
   24-hour optional in Settings.
 - **Weather widget** — keyless, set your city once; works offline-gracefully.
-- **Maps panel** — live map preview on the home screen (OpenStreetMap,
-  no API key; tap to open your unit's maps app; offline fallback included).
-- **Music player** — large now-playing card (bottom corner) with artwork,
-  two-line title/artist and big previous / play-pause / next controls.
-  Tap it for a full-screen player: big artwork or animated visualiser,
-  seek bar and transport controls. Grant notification access once
-  (button on the card) for song info; controls work without it.
+- **Embedded navigation** — live OpenStreetMap in the home widget itself
+  (split-screen style: your position, route line, next instruction, ETA),
+  no API key. Tap for the full navigation screen: destination search,
+  turn-by-turn instructions, live follow and re-routing, all in-app.
+  Needs internet for tiles/search/routing; cached tiles keep working
+  offline around places you have viewed.
+- **Inbuilt music player** — plays songs stored on the unit: library with
+  search, queue, shuffle/repeat, seek, background playback with
+  notification controls. Home card and full-screen wave visualiser are
+  driven by it; other apps' playback is still controlled as a fallback.
 - **Apple CarPlay / Android Auto buttons** — Driveline detects and launches
   your head unit's existing receiver app (the projection itself is provided
   by that receiver app/dongle, as on any launcher). If several are found, or
@@ -56,6 +59,22 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
   screen; everything is changeable later in Settings.
 
 ## Changelog
+
+### v0.4.0
+- Embedded navigation: custom OpenStreetMap tile map in the home widget
+  (live position + route + instruction + ETA) and a full in-app
+  navigation screen with destination search (Nominatim), routing (OSRM),
+  turn-by-turn steps, follow mode and re-routing. No external maps app.
+- Inbuilt music player: on-device library (MediaStore), search, queue,
+  shuffle/repeat, seek, foreground service + notification. Home card and
+  full-screen visualiser use it first; external apps remain a fallback.
+- Brand emblem now prominent: large chrome badge + wordmark on startup,
+  home centre above the model title, and in the car picker.
+- Paint colours corrected: default is silver again (older builds could
+  default to bright blue), deeper true-hue palette, tighter body mask so
+  glass/floor/wheels are not tinted.
+- Theme: blue cards gone — pure black background, dark charcoal cards,
+  white text; blue only for gauges/route, red play button.
 
 ### v0.3.1
 - Crash-proof startup on Android Go / older head units: the maps WebView is

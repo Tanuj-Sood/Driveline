@@ -95,7 +95,7 @@ class SetupActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(300),
                 ViewGroup.LayoutParams.MATCH_PARENT) }
         val badge = BrandBadgeView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)) }
+            layoutParams = LinearLayout.LayoutParams(dp(200), dp(112)) }
         badge.tag = "previewBadge"
         preview.addView(badge)
         previewHero = CarHeroView(this).apply {

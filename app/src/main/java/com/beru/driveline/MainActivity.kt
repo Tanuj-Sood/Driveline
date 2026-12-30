@@ -38,10 +38,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.FrameLayout
@@ -87,8 +83,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var playerSeek: SeekBar
     private lateinit var playerTime: TextView
     private var seekScrubbing = false
-    private var mapWeb: WebView? = null
-    private var mapContainer: FrameLayout? = null
+    private var mapView: OsmMapView? = null
+    private var mapInfo: TextView? = null
     private lateinit var speedGauge: SpeedGaugeView
     private var drawerGrid: GridView? = null
     private var drawerLoaded = false
@@ -128,7 +124,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         (Obd.fuelPct?.toInt()?.let { "$it%" } ?: "--")
                 }
             }
-            try { updateNowPlaying() } catch (_: Throwable) { }
+            try { updateNowPlaying(); updateMapInfo() } catch (_: Throwable) { }
             handler.postDelayed(this, 3_000)
         }
     }
@@ -222,7 +218,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val key = model.id + ":" + Prefs.paint(this)
         if (lastCarKey != null && lastCarKey != key) animateHeroIn()
         lastCarKey = key
-        try { mapWeb?.onResume() } catch (_: Throwable) { }
+        try { mapView?.invalidate() } catch (_: Throwable) { }
+        updateMapInfo()
+        // Warm the inbuilt library so home play works immediately.
+        try {
+            if (MusicPlayer.songs.isEmpty() && MusicPlayer.hasPermission(this))
+                MusicPlayer.scan(this) { updateNowPlaying() }
+        } catch (_: Throwable) { }
         startSpeedUpdates()
     }
 
@@ -255,13 +257,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         handler.removeCallbacks(tick)
         handler.removeCallbacks(playerTick)
         if (::playerVisualiser.isInitialized) playerVisualiser.playing = false
-        try { mapWeb?.onPause() } catch (_: Throwable) { }
         try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager)
             .removeUpdates(speedListener) } catch (_: Throwable) { }
     }
 
     override fun onDestroy() {
-        try { mapWeb?.destroy() } catch (_: Throwable) { }; mapWeb = null
+        mapView = null
         try { tts?.shutdown() } catch (_: Throwable) { }
         super.onDestroy()
     }
@@ -350,8 +351,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(88), dp(40)) }
         rail.addView(clock)
-        rail.addView(railButton(R.drawable.ic_map, "Navigation") { openMaps() })
-        rail.addView(railButton(R.drawable.ic_music, "Music") { showPlayer() })
+        rail.addView(railButton(R.drawable.ic_map, "Navigation") { openNav() })
+        rail.addView(railButton(R.drawable.ic_music, "Music") { openMusic() })
         rail.addView(railButton(R.drawable.ic_phone, "Phone") {
             PhoneLink.open(this, PhoneLink.Kind.CARPLAY) })
         rail.addView(railButton(R.drawable.ic_apps, "Apps") { showDrawer() })
@@ -392,15 +393,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dateLine = label("", 14f, Theme.TEXT_SECONDARY)
         weatherLine = label("", 14f, Theme.TEXT_SECONDARY)
         col.addView(greetingView)
+        heroBadge = BrandBadgeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(210), dp(118)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL } }
+        col.addView(heroBadge)
         modelLabel = label("", 40f, Theme.TEXT_PRIMARY, bold = true).apply {
             letterSpacing = 0.08f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END }
         col.addView(modelLabel)
         col.addView(dateLine)
         hero = CarHeroView(this)
-        heroBadge = BrandBadgeView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(64), dp(64),
-                Gravity.TOP or Gravity.END).apply { setMargins(0, dp(4), dp(4), 0) } }
         speedGauge = SpeedGaugeView(this).apply {
             layoutParams = FrameLayout.LayoutParams(dp(130), dp(96),
                 Gravity.BOTTOM or Gravity.START)
@@ -415,7 +417,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             addView(hero, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(heroBadge); addView(speedGauge) }
+            addView(speedGauge) }
         col.addView(heroFrame)
         val pills = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -462,7 +464,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             visibility = View.GONE
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xF2070A0F.toInt(), 0xF2101826.toInt()))
+                intArrayOf(0xF2000000.toInt(), 0xF216181D.toInt()))
             setPadding(dp(32), dp(20), dp(32), dp(20))
             isClickable = true
         }
@@ -481,11 +483,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .apply { layoutParams = LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
         topRow.addView(Button(this).apply {
-            text = "Open music app"; textSize = 16f
+            text = "Music library"; textSize = 16f
             setTextColor(Theme.TEXT_PRIMARY)
             background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE)
             minHeight = dp(56)
-            setOnClickListener { openMusicApp() }
+            setOnClickListener { openMusic() }
         })
         topRow.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_close)
@@ -545,6 +547,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onStartTrackingTouch(sb: SeekBar?) { seekScrubbing = true }
                 override fun onStopTrackingTouch(sb: SeekBar?) {
                     seekScrubbing = false
+                    if (MusicPlayer.currentSong() != null) {
+                        val dur = MusicPlayer.durationMs().toLong()
+                        if (dur > 0) MusicPlayer.seekTo(
+                            dur * (sb?.progress ?: 0) / 1000)
+                        return
+                    }
                     val c = activeController() ?: return
                     val dur = c.metadata?.getLong(
                         MediaMetadata.METADATA_KEY_DURATION) ?: 0L
@@ -568,8 +576,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ImageButton(this).apply {
                 setImageResource(icon)
                 contentDescription = desc
-                background = pressedBackground(Theme.SURFACE_CONTROL,
-                    Prefs.accent(this@MainActivity))
+                background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE_STRONG)
                 layoutParams = LinearLayout.LayoutParams(dp(110), dp(80)).apply {
                     marginStart = dp(10); marginEnd = dp(10)
                 }
@@ -624,150 +631,85 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "%d:%02d".format(s / 60, s % 60)
     }
 
-    // ---------- maps panel ----------
+    // ---------- embedded navigation widget (split-screen) ----------
     private fun buildMapsPanel(): View {
         val panel = FrameLayout(this).apply {
             background = card()
+            clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f).apply {
                 bottomMargin = dp(12)
             }
         }
-        // WebView is created lazily in ensureMapWeb(): some head units have
-        // no WebView provider and WebView() throws, which must never kill
-        // startup. Fallback panel shows until/if the map loads.
-        val container = FrameLayout(this)
-        mapContainer = container
-        panel.addView(container, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val fallback = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF1B2A3D.toInt(), 0xFF141B26.toInt()))
-            isClickable = true
-            setOnClickListener { openMaps() }
-            addView(ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_map)
-                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
-            })
-            addView(label("Maps — tap to open", 20f, Theme.TEXT_PRIMARY, bold = true)
-                .apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) })
-            addView(label("Map preview loading / needs internet", 14f, Theme.TEXT_SECONDARY)
-                .apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+        // Live in-app map: tiles + GPS dot + route polyline render inside
+        // the widget itself. Tap expands to the full navigation screen;
+        // no external maps app is launched.
+        val map = OsmMapView(this).apply {
+            interactive = false
+            onTap = { openNav() }
         }
-        mapFallback = fallback
-        panel.addView(fallback, FrameLayout.LayoutParams(
+        mapView = map
+        panel.addView(map, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val openBtn = Button(this).apply {
-            text = "Open maps"; textSize = 16f
-            setTextColor(Theme.TEXT_PRIMARY)
-            background = pressedBackground(0xCC1E2A3A.toInt(), Prefs.accent(this@MainActivity))
-            minHeight = dp(56); minWidth = dp(140)
-            setOnClickListener { openMaps() }
-        }
-        panel.addView(openBtn, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(56),
-            Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), dp(12)) })
+        val info = label("Tap to navigate", 15f, Theme.TEXT_PRIMARY, bold = true)
+            .apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(12).toFloat()
+                    setColor(0xCC16181D.toInt()); setStroke(dp(1), Theme.STROKE) }
+                setPadding(dp(14), dp(8), dp(14), dp(8)); maxLines = 2
+                isClickable = true; setOnClickListener { openNav() } }
+        mapInfo = info
+        panel.addView(info, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START).apply { setMargins(dp(10), dp(10), dp(10), 0) })
         val locateBtn = ImageButton(this).apply {
             setImageResource(R.drawable.ic_locate)
-            background = pressedBackground(0xCC1E2A3A.toInt(), Prefs.accent(this@MainActivity))
+            background = pressedBackground(0xCC16181D.toInt(), Theme.STROKE_STRONG)
             contentDescription = "Centre map on my location"
             setOnClickListener { centreMapOnMe(requestIfNeeded = true) }
         }
         panel.addView(locateBtn, FrameLayout.LayoutParams(dp(56), dp(56),
-            Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
-        panel.addView(label("© OpenStreetMap contributors", 11f, Theme.TEXT_SECONDARY),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(12)) })
+            Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) })
         return panel
     }
 
-    /** Create the WebView only after home is visible; any failure (missing
-     *  WebView provider on Go/head units) leaves the tap-to-open fallback. */
-    private fun ensureMapWeb(): WebView? {
-        mapWeb?.let { return it }
-        val container = mapContainer ?: return null
-        return try {
-            val web = WebView(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                setBackgroundColor(Theme.SURFACE_RAISED)
-                webViewClient = object : WebViewClient() {
-                    override fun onReceivedError(view: WebView?,
-                        request: WebResourceRequest?, error: WebResourceError?) {
-                        if (request?.isForMainFrame == true) showMapFallback(true)
-                    }
-                }
-            }
-            container.addView(web)
-            mapWeb = web
-            web
-        } catch (_: Throwable) {
-            showMapFallback(true); null
+    private fun updateMapInfo() {
+        val info = mapInfo ?: return
+        info.text = when {
+            NavState.destName != null && NavState.instruction.isNotBlank() ->
+                NavState.instruction + "\n" +
+                    NavState.destName + " · " +
+                    (if (NavState.distanceM >= 1000)
+                        "%.1f km".format(NavState.distanceM / 1000)
+                     else NavState.distanceM.toInt().toString() + " m") +
+                    " · " + (NavState.durationS / 60).toInt() + " min"
+            NavState.destName != null -> "To " + NavState.destName
+            else -> "Tap to navigate"
         }
     }
-
-    private fun showMapFallback(show: Boolean) {
-        mapFallback?.visibility = if (show) View.VISIBLE else View.GONE
-    }
-
-    private fun isOnline(): Boolean = try {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        @Suppress("DEPRECATION") cm.activeNetworkInfo?.isConnected == true
-    } catch (_: Exception) { false }
 
     private fun loadMapDelayed() {
-        handler.postDelayed({ loadMap(null, null) }, 700)
-    }
-
-    /** Keyless OpenStreetMap embed. Null lat/lon = wide default view. */
-    private fun loadMap(lat: Double?, lon: Double?) {
-        val web = ensureMapWeb() ?: return
-        if (!isOnline()) { showMapFallback(true); return }
-        showMapFallback(false)
-        val url = if (lat != null && lon != null) {
-            val d = 0.045
-            "https://www.openstreetmap.org/export/embed.html" +
-                "?bbox=${lon - d}%2C${lat - d / 2}%2C${lon + d}%2C${lat + d / 2}" +
-                "&layer=mapnik&marker=$lat%2C$lon"
-        } else {
-            "https://www.openstreetmap.org/export/embed.html" +
-                "?bbox=68.0%2C6.5%2C97.5%2C35.5&layer=mapnik"
-        }
-        try { web.loadUrl(url) } catch (_: Throwable) { showMapFallback(true) }
+        handler.postDelayed({
+            try { mapView?.invalidate(); updateMapInfo() } catch (_: Throwable) { }
+        }, 400)
     }
 
     private fun centreMapOnMe(requestIfNeeded: Boolean) {
-        val granted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        val granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            if (requestIfNeeded && Build.VERSION.SDK_INT >= 23) {
-                requestPermissions(
-                    arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 51)
+            if (requestIfNeeded) {
+                try { requestPermissions(arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION), 51) }
+                catch (_: Throwable) { }
             }
             return
         }
-        try {
-            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val loc = listOf(LocationManager.GPS_PROVIDER,
-                LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-                .firstNotNullOfOrNull { p ->
-                    try { lm.getLastKnownLocation(p) } catch (_: Exception) { null }
-                }
-            if (loc != null) loadMap(loc.latitude, loc.longitude)
-            else Toast.makeText(this, "Location not available yet",
-                Toast.LENGTH_SHORT).show()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Location not available", Toast.LENGTH_SHORT).show()
-        }
+        try { mapView?.recenter() } catch (_: Throwable) { }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int,
@@ -781,12 +723,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun openMaps() {
-        val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
-        try { startActivity(geo) } catch (_: Exception) {
-            Toast.makeText(this, "No maps app found on this unit",
-                Toast.LENGTH_LONG).show()
-        }
+    private fun openNav() {
+        try { startActivity(Intent(this, NavActivity::class.java)) }
+        catch (_: Throwable) {
+            Toast.makeText(this, "Navigation unavailable", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openMusic() {
+        try { startActivity(Intent(this, MusicActivity::class.java)) }
+        catch (_: Throwable) { showPlayer() }
     }
 
     // ---------- music card ----------
@@ -827,7 +772,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         musicTitle = label("Nothing playing", 24f, Theme.TEXT_PRIMARY, bold = true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        musicArtist = label("Tap to allow music access", 17f, Theme.TEXT_SECONDARY)
+        musicArtist = label("Tap to open music library", 17f, Theme.TEXT_SECONDARY)
             .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         texts.addView(musicTitle)
         texts.addView(musicArtist)
@@ -843,8 +788,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ImageButton(this).apply {
                 setImageResource(icon)
                 contentDescription = desc
-                background = pressedBackground(Theme.SURFACE_CONTROL,
-                    Prefs.accent(this@MainActivity))
+                background = pressedBackground(Theme.SURFACE_CONTROL, Theme.STROKE_STRONG)
                 layoutParams = LinearLayout.LayoutParams(dp(96), dp(72)).apply {
                     marginStart = dp(8); marginEnd = dp(8)
                 }
@@ -888,9 +832,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             cardView.addView(vol)
         } catch (_: Throwable) { }
         accessButton = Button(this).apply {
-            text = "Enable now-playing info"
+            text = "Open music library"
             textSize = 14f
-            setTextColor(Prefs.accent(this@MainActivity))
+            setTextColor(Theme.TEXT_PRIMARY)
             background = pressedBackground(Theme.SURFACE_RAISED, Theme.STROKE)
             minHeight = dp(48)
             visibility = View.GONE
@@ -898,21 +842,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
                     topMargin = dp(8)
                 }
-            setOnClickListener {
-                try {
-                    startActivity(Intent(
-                        Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    Toast.makeText(this@MainActivity,
-                        "Turn on Driveline to show song info",
-                        Toast.LENGTH_LONG).show()
-                } catch (_: Exception) {
-                    Toast.makeText(this@MainActivity,
-                        "Notification access settings not available on this unit",
-                        Toast.LENGTH_LONG).show()
-                }
-            }
+            setOnClickListener { openMusic() }
         }
-        cardView.addView(accessButton)
+                cardView.addView(accessButton)
         return cardView
     }
 
@@ -940,6 +872,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun mediaAction(action: MediaAction) {
+        // Inbuilt player first; external media sessions are the fallback.
+        if (MusicPlayer.currentSong() != null || MusicPlayer.songs.isNotEmpty()) {
+            try {
+                when (action) {
+                    MediaAction.PREVIOUS -> MusicPlayer.prev(this)
+                    MediaAction.NEXT -> MusicPlayer.next(this)
+                    MediaAction.PLAY_PAUSE ->
+                        if (MusicPlayer.currentSong() == null)
+                            MusicPlayer.play(this, 0)
+                        else MusicPlayer.toggle(this)
+                }
+                handler.postDelayed({ updateNowPlaying() }, 300)
+                return
+            } catch (_: Throwable) { }
+        }
         val controller = activeController()
         if (controller != null) {
             try {
@@ -971,8 +918,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun updateNowPlaying() {
         if (!::musicTitle.isInitialized) return
+        accessButton.visibility = View.VISIBLE
+        val inbuilt = MusicPlayer.currentSong()
+        if (inbuilt != null) {
+            val playing = MusicPlayer.isPlaying()
+            playButton.setImageResource(
+                if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+            musicTitle.text = inbuilt.title
+            musicArtist.text = inbuilt.artist.ifBlank { "Driveline player" }
+            musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
+            musicArt.setImageResource(R.drawable.ic_music)
+            if (::playerTitle.isInitialized) {
+                playerPlay.setImageResource(
+                    if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+                playerVisualiser.playing = playing &&
+                    playerOverlay.visibility == View.VISIBLE
+                playerTitle.text = inbuilt.title
+                playerArtist.text = musicArtist.text
+                playerArt.visibility = View.GONE
+                playerVisualiser.visibility = View.VISIBLE
+                val dur = MusicPlayer.durationMs().toLong()
+                val pos = MusicPlayer.positionMs().toLong()
+                if (!seekScrubbing) playerSeek.progress =
+                    if (dur > 0) (pos * 1000 / dur).toInt().coerceIn(0, 1000) else 0
+                playerSeek.isEnabled = dur > 0
+                cardProgress?.progress = playerSeek.progress
+                playerTime.text = if (dur > 0)
+                    fmtTime(pos) + " / " + fmtTime(dur) else ""
+            }
+            return
+        }
         val access = hasNotificationAccess()
-        accessButton.visibility = if (access) View.GONE else View.VISIBLE
         val controller = if (access) activeController() else null
         val meta = controller?.metadata
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -1025,9 +1001,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } else {
             musicTitle.text = "Nothing playing"
-            musicArtist.text = if (access)
-                "Press play to resume, or tap for player"
-            else "Tap to allow music access"
+            musicArtist.text = "Tap to open music library"
             if (::playerTitle.isInitialized) {
                 playerTitle.text = "Music"
                 playerArtist.text = musicArtist.text
@@ -1087,8 +1061,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dock.addView(btn)
         }
         dockButton(R.drawable.ic_apps, "Apps") { showDrawer() }
-        dockButton(R.drawable.ic_map, "Navigation") { openMaps() }
-        dockButton(R.drawable.ic_music, "Music") { showPlayer() }
+        dockButton(R.drawable.ic_map, "Navigation") { openNav() }
+        dockButton(R.drawable.ic_music, "Music") { openMusic() }
         dockButton(R.drawable.ic_phone, "CarPlay") {
             PhoneLink.open(this, PhoneLink.Kind.CARPLAY)
         }
@@ -1106,7 +1080,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             visibility = View.GONE
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xF20B0F16.toInt(), 0xF2121A26.toInt()))
+                intArrayOf(0xF2000000.toInt(), 0xF216181D.toInt()))
             setPadding(dp(24), dp(16), dp(24), dp(16))
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1234,7 +1208,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val emblem = BrandBadgeView(this).apply {
             brand = model.brand; chrome = true
             accent = Prefs.accent(this@MainActivity)
-            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(280), dp(170)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL } }
         val line = View(this).apply {
             background = GradientDrawable(

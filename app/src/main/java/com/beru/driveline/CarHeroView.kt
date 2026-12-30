@@ -74,7 +74,8 @@ class CarHeroView @JvmOverloads constructor(
         if (tintingKey == key) return null
         tintingKey = key
         thread {
-            val out = try { applyPaint(base, paintColor) } catch (_: Throwable) { null }
+            val out = try { applyPaint(downscale(base), paintColor) }
+                catch (_: Throwable) { null }
             Handler(Looper.getMainLooper()).post {
                 if (tintingKey == key) {
                     tintedCache = key to out; tintingKey = null; invalidate()
@@ -106,14 +107,25 @@ class CarHeroView @JvmOverloads constructor(
             val lum = 0.299f * r + 0.587f * g + 0.114f * b
             val mx = max(r, max(g, b)); val mn = min(r, min(g, b))
             val sat = if (mx == 0f) 0f else (mx - mn) / mx
-            val mask = clamp01((lum - 0.22f) / 0.18f) * clamp01((0.38f - sat) / 0.18f)
+            // Body panels are neutral + mid-bright. Tighter mask than v0.3
+            // (which tinted glass reflections, floor and chrome): saturation
+            // ceiling lowered, luminance floor raised, and the mask fades
+            // toward the bottom so wheels/floor reflection stay natural.
+            val yFrac = (i / w).toFloat() / h
+            val floorFade = if (yFrac < 0.68f) 1f
+                else max(0.18f, 1f - (yFrac - 0.68f) / 0.32f * 0.82f)
+            val mask = clamp01((lum - 0.28f) / 0.15f) *
+                clamp01((0.24f - sat) / 0.13f) * floorFade
             if (mask <= 0.001f) continue
-            val shade = 0.22f + 0.95f * lum.toDouble().pow(1.15).toFloat()
-            val hlBase = max(0f, (lum - 0.72f) / 0.28f)
-            val hl = hlBase * hlBase * 0.38f
-            val nr = min(1f, pr * shade + hl)
-            val ng = min(1f, pg * shade + hl)
-            val nb = min(1f, pb * shade + hl)
+            // Shading normalised around the render's mid-panel luminance so
+            // the chosen paint reads at its true hue, panels keep depth.
+            val shade = (lum / 0.62f).toDouble().pow(0.85).toFloat()
+                .coerceIn(0.22f, 1.28f)
+            val hlBase = max(0f, (lum - 0.82f) / 0.18f)
+            val hl = hlBase * hlBase * 0.5f
+            val nr = min(1f, pr * shade * (1f - hl) + hl)
+            val ng = min(1f, pg * shade * (1f - hl) + hl)
+            val nb = min(1f, pb * shade * (1f - hl) + hl)
             pixels[i] = Color.rgb(
                 (255 * (r * (1 - mask) + nr * mask)).toInt(),
                 (255 * (g * (1 - mask) + ng * mask)).toInt(),

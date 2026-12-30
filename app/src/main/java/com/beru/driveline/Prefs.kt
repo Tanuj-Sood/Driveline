@@ -6,26 +6,30 @@ import android.graphics.Color
 object Prefs {
     private const val FILE = "driveline"
     val ACCENTS = intArrayOf(
-        Color.parseColor("#4CC2FF"), Color.parseColor("#FFB454"),
-        Color.parseColor("#7EE08A"), Color.parseColor("#FF7A90"),
-        Color.parseColor("#B79CFF"), Color.parseColor("#F2F5F9")
+        Color.parseColor("#FFFFFF"), Color.parseColor("#FF3B30"),
+        Color.parseColor("#FFB454"), Color.parseColor("#7EE08A"),
+        Color.parseColor("#B79CFF"), Color.parseColor("#2E9BFF")
     )
     /** Car paint palette (separate from UI accent). Black first: tester request. */
     val PAINTS: List<Pair<String, Int>> = listOf(
-        "Black" to Color.parseColor("#0A0A0E"),
-        "White" to Color.parseColor("#F4F6F8"),
-        "Silver" to Color.parseColor("#C3CAD3"),
-        "Grey" to Color.parseColor("#6B7480"),
-        "Red" to Color.parseColor("#B0141C"),
-        "Blue" to Color.parseColor("#1450B4"),
-        "Green" to Color.parseColor("#14663C"),
-        "Orange" to Color.parseColor("#D96A14")
+        "Black" to Color.parseColor("#050507"),
+        "White" to Color.parseColor("#EEF1F4"),
+        "Silver" to Color.parseColor("#AEB6BF"),
+        "Grey" to Color.parseColor("#565D66"),
+        "Red" to Color.parseColor("#8F1016"),
+        "Blue" to Color.parseColor("#0F3E8C"),
+        "Green" to Color.parseColor("#0E5230"),
+        "Orange" to Color.parseColor("#C85A10")
     )
     val CAR_STYLES = arrayOf("Sedan", "Hatchback", "SUV", "Sports")
 
     private fun p(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     fun name(c: Context) = p(c).getString("name", "Beru") ?: "Beru"
-    fun accent(c: Context) = p(c).getInt("accent", ACCENTS[0])
+    fun accent(c: Context): Int {
+        val stored = p(c).getInt("accent", ACCENTS[0])
+        // Old default was bright blue (tester: blue cards) -> neutral white.
+        return if (stored == Color.parseColor("#4CC2FF")) ACCENTS[0] else stored
+    }
     fun chime(c: Context) = p(c).getBoolean("chime", true)
     fun voice(c: Context) = p(c).getBoolean("voice", true)
     /** 12-hour clock with AM/PM by default (tester request); off = 24-hour. */
@@ -34,9 +38,13 @@ object Prefs {
     fun greeting(c: Context) = p(c).getString("greeting", "Welcome back, {name}") ?: "Welcome back, {name}"
     fun logoText(c: Context) = p(c).getString("logo", "DRIVELINE") ?: "DRIVELINE"
     fun carStyle(c: Context) = p(c).getInt("carStyle", 0).coerceIn(0, CAR_STYLES.lastIndex)
-    /** Paint colour; defaults to the accent for users from older versions. */
-    fun paint(c: Context): Int =
-        if (p(c).contains("paint")) p(c).getInt("paint", PAINTS[2].second) else accent(c)
+    /** Paint colour; defaults to silver (matching the studio render).
+     *  Older builds defaulted to the bright-blue UI accent — that made the
+     *  car look wrong, so a stored accent-blue paint is treated as unset. */
+    fun paint(c: Context): Int {
+        val stored = p(c).getInt("paint", PAINTS[2].second)
+        return if (stored == Color.parseColor("#4CC2FF")) PAINTS[2].second else stored
+    }
     fun savePaint(c: Context, colour: Int) = p(c).edit().putInt("paint", colour).apply()
     fun paintName(colour: Int): String =
         PAINTS.firstOrNull { it.second == colour }?.first ?: "Custom"

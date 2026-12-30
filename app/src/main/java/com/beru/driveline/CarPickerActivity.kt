@@ -53,7 +53,7 @@ class CarPickerActivity : Activity() {
         previewBadge = BrandBadgeView(this).apply {
             brand = preview.model.brand
             accent = Prefs.accent(this@CarPickerActivity)
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+            layoutParams = LinearLayout.LayoutParams(dp(170), dp(96))
         }
         labelRow.addView(previewBadge)
         previewLabel = TextView(this).apply {
