@@ -10,6 +10,17 @@ object Prefs {
         Color.parseColor("#7EE08A"), Color.parseColor("#FF7A90"),
         Color.parseColor("#B79CFF"), Color.parseColor("#F2F5F9")
     )
+    /** Car paint palette (separate from UI accent). Black first: tester request. */
+    val PAINTS: List<Pair<String, Int>> = listOf(
+        "Black" to Color.parseColor("#0A0A0E"),
+        "White" to Color.parseColor("#F4F6F8"),
+        "Silver" to Color.parseColor("#C3CAD3"),
+        "Grey" to Color.parseColor("#6B7480"),
+        "Red" to Color.parseColor("#B0141C"),
+        "Blue" to Color.parseColor("#1450B4"),
+        "Green" to Color.parseColor("#14663C"),
+        "Orange" to Color.parseColor("#D96A14")
+    )
     val CAR_STYLES = arrayOf("Sedan", "Hatchback", "SUV", "Sports")
 
     private fun p(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -17,12 +28,27 @@ object Prefs {
     fun accent(c: Context) = p(c).getInt("accent", ACCENTS[0])
     fun chime(c: Context) = p(c).getBoolean("chime", true)
     fun voice(c: Context) = p(c).getBoolean("voice", true)
+    /** 12-hour clock with AM/PM by default (tester request); off = 24-hour. */
+    fun clock12(c: Context) = p(c).getBoolean("clock12", true)
+    fun saveClock12(c: Context, v: Boolean) = p(c).edit().putBoolean("clock12", v).apply()
     fun greeting(c: Context) = p(c).getString("greeting", "Welcome back, {name}") ?: "Welcome back, {name}"
     fun logoText(c: Context) = p(c).getString("logo", "DRIVELINE") ?: "DRIVELINE"
     fun carStyle(c: Context) = p(c).getInt("carStyle", 0).coerceIn(0, CAR_STYLES.lastIndex)
+    /** Paint colour; defaults to the accent for users from older versions. */
+    fun paint(c: Context): Int =
+        if (p(c).contains("paint")) p(c).getInt("paint", PAINTS[2].second) else accent(c)
+    fun savePaint(c: Context, colour: Int) = p(c).edit().putInt("paint", colour).apply()
+    fun paintName(colour: Int): String =
+        PAINTS.firstOrNull { it.second == colour }?.first ?: "Custom"
     fun carModelId(c: Context) = p(c).getString("carModel", null)
     fun carPhoto(c: Context) = p(c).getString("carPhoto", null)
     fun city(c: Context) = p(c).getString("city", "") ?: ""
+    fun carPlayPackage(c: Context) = p(c).getString("carPlayPkg", null)
+    fun androidAutoPackage(c: Context) = p(c).getString("androidAutoPkg", null)
+    fun saveCarPlayPackage(c: Context, pkg: String?) =
+        p(c).edit().putString("carPlayPkg", pkg).apply()
+    fun saveAndroidAutoPackage(c: Context, pkg: String?) =
+        p(c).edit().putString("androidAutoPkg", pkg).apply()
     fun setupDone(c: Context) = p(c).getBoolean("setupDone", false)
 
     fun save(c: Context, name: String, accent: Int, chime: Boolean, voice: Boolean,

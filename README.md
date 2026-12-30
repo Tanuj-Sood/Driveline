@@ -19,8 +19,10 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 - **Personalised welcome** — greeting with your name on the home screen,
   spoken aloud by text-to-speech, fully customisable text
   (`Welcome back, {name}` by default).
-- **Startup logo + welcome sound** — your own logo text on a startup splash,
-  with an optional chime.
+- **Animated startup** — brand badge, your logo text, your car driving in
+  with a light sweep, model name and greeting, with an optional chime.
+  The voice greeting is pre-warmed during the splash so it speaks without
+  delay.
 - **Your car, centre stage** — per-model car library (31 models, searchable,
   grouped by brand) with original photorealistic studio renders and paint
   colours applied in-app, or use a
@@ -30,15 +32,53 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
   MG HS; Suzuki Alto 2019, Cultus (2000, 2017), Swift (2010, 2022),
   Wagon R 2014; Toyota Corolla (2008, 2014, 2017), Fortuner 2021,
   Hilux Rocco, Land Cruiser 300, Premio, Yaris 2020.
-- **Clock & date**, large and glanceable.
+- **Clock & date**, large and glanceable; 12-hour AM/PM by default,
+  24-hour optional in Settings.
 - **Weather widget** — keyless, set your city once; works offline-gracefully.
-- **Maps shortcut** — opens your unit's maps/navigation app.
-- **Music widget** — now-playing (where the unit allows it) plus
-  previous / play-pause / next controls for your last music app.
-- **App drawer** — every launchable app on the unit, big touch targets.
-- **Colour themes** — accent colour drives the car paint, logo and highlights.
+- **Maps panel** — live map preview on the home screen (OpenStreetMap,
+  no API key; tap to open your unit's maps app; offline fallback included).
+- **Music player** — large now-playing card (bottom corner) with artwork,
+  two-line title/artist and big previous / play-pause / next controls.
+  Tap it for a full-screen player: big artwork or animated visualiser,
+  seek bar and transport controls. Grant notification access once
+  (button on the card) for song info; controls work without it.
+- **Apple CarPlay / Android Auto buttons** — Driveline detects and launches
+  your head unit's existing receiver app (the projection itself is provided
+  by that receiver app/dongle, as on any launcher). If several are found, or
+  none, you pick the app once and Driveline remembers it. Change anytime in
+  Settings.
+- **App drawer** — every launchable app on the unit, themed rounded icon
+  tiles, big touch targets, smooth open/close animation.
+- **Paint colours** — black, white, silver, grey, red, blue, green and
+  orange paint applied to your car's render with glossy highlights kept.
+- **Colour themes** — accent colour drives highlights, badge and splash.
 - **Setup wizard** — first run walks you through name, car, sound and home
   screen; everything is changeable later in Settings.
+
+## Changelog
+
+### v0.3.0
+- New home layout: greeting/clock/weather + animated car hero with brand
+  badge; right side has a prominent Apps button top-right, maps panel at
+  the top and a large music player in the bottom corner; bottom dock
+  (Apps, Maps, Music, CarPlay, Android Auto, Settings). Portrait fallback
+  included. One consistent text palette (primary/secondary/accent) app-wide.
+- 12-hour clock with AM/PM by default (24-hour toggle in Settings).
+- Full-screen now-playing player on music tap: artwork or animated
+  visualiser, seek/progress, transport controls.
+- Music player card with artwork and working transport controls; optional
+  notification access for now-playing info.
+- Live OpenStreetMap panel with offline fallback and locate button.
+- Car drive-in animation with light sweep; animated startup splash
+  (brand badge → logo → car → model → greeting); voice greeting pre-warmed
+  so it speaks without delay.
+- Black paint added (full palette: black/white/silver/grey/red/blue/green/
+  orange) with glossy highlight-preserving tint.
+- Themed rounded icon tiles in the app drawer; smooth transitions.
+- Apple CarPlay / Android Auto dock buttons that detect and launch the
+  head unit's receiver app, with a remembered manual choice.
+- Car picker search now matches model years (e.g. "2007" finds the
+  Civic Reborn 2006–2011).
 
 ### Roadmap
 
@@ -102,11 +142,14 @@ included:
   per launch from a keyless source.
 - Settings live in `SharedPreferences`; your car photo is referenced by URI,
   never copied or uploaded. Nothing leaves the unit except the weather
-  lookup for the city you typed.
+  lookup for the city you typed and the OpenStreetMap map preview.
 
 ```
 app/src/main/java/com/beru/driveline/
-  MainActivity.kt      home screen: greeting, clock, car hero, widgets, drawer
+  MainActivity.kt      home screen: greeting, clock, car hero, maps/music panels, dock, drawer
+  PhoneLink.kt         CarPlay / Android Auto receiver-app detection + launch
+  BrandBadgeView.kt    original typographic brand badge (text roundel)
+  MediaAccessService.kt notification-access stub for now-playing info
   SettingsActivity.kt  settings + setup wizard (SetupActivity)
   CarLibrary.kt        per-model car library (31 models, original renders)
   CarPickerActivity.kt searchable car picker with preview

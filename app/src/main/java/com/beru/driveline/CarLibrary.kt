@@ -6,7 +6,8 @@ package com.beru.driveline
 data class CarModel(
     val id: String, val brand: String, val model: String, val year: String,
     val body: String, val roofY: Float, val cabinRear: Float,
-    val cabinFront: Float, val frontWheelX: Float, val baseY: Float
+    val cabinFront: Float, val frontWheelX: Float, val baseY: Float,
+    val aliases: String = ""
 ) {
     val label get() = if (year.isEmpty()) "$brand $model" else "$brand $model $year"
 }
@@ -20,7 +21,8 @@ object CarLibrary {
         CarModel("city_2021","Honda","City","2021","sedan",0.18f,0.33f,0.67f,0.77f,0.8f),
         CarModel("civic_1992","Honda","Civic","1992","sedan",0.21f,0.3f,0.63f,0.74f,0.81f),
         CarModel("civic_1999","Honda","Civic","1999","sedan",0.2f,0.31f,0.64f,0.75f,0.8f),
-        CarModel("civic_reborn","Honda","Civic Reborn","2006–2011","sedan",0.19f,0.34f,0.68f,0.77f,0.8f),
+        CarModel("civic_reborn","Honda","Civic Reborn","2006–2011","sedan",0.19f,0.34f,0.68f,0.77f,0.8f,
+            aliases = "2006 2007 2008 2009 2010 2011 civic fd"),
         CarModel("civic_2012","Honda","Civic","2012","sedan",0.18f,0.33f,0.67f,0.76f,0.8f),
         CarModel("civic_2016","Honda","Civic","2016","sedan",0.17f,0.35f,0.69f,0.78f,0.8f),
         CarModel("civic_2022","Honda","Civic","2022","sedan",0.17f,0.34f,0.68f,0.78f,0.8f),

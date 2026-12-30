@@ -19,6 +19,7 @@ import android.widget.TextView
 class CarPickerActivity : Activity() {
     private lateinit var preview: CarHeroView
     private lateinit var previewLabel: TextView
+    private lateinit var previewBadge: BrandBadgeView
     private lateinit var adapter: ModelAdapter
     private var rows: List<Any> = emptyList() // String = brand header, CarModel = row
 
@@ -29,31 +30,44 @@ class CarPickerActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0E1116.toInt())
+            setBackgroundColor(Theme.SURFACE)
             setPadding(dp(24), dp(16), dp(24), dp(16))
         }
         root.addView(TextView(this).apply {
             text = "Choose your car"
-            textSize = 28f; setTextColor(0xFFF2F5F9.toInt())
+            textSize = 28f; setTextColor(Theme.TEXT_PRIMARY)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         preview = CarHeroView(this).apply {
             accent = Prefs.accent(this@CarPickerActivity)
+            paintColor = Prefs.paint(this@CarPickerActivity)
             model = CarLibrary.byId(Prefs.carModelId(this@CarPickerActivity))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(180))
         }
         root.addView(preview)
+        val labelRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        previewBadge = BrandBadgeView(this).apply {
+            brand = preview.model.brand
+            accent = Prefs.accent(this@CarPickerActivity)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        labelRow.addView(previewBadge)
         previewLabel = TextView(this).apply {
             text = preview.model.label
-            textSize = 20f; setTextColor(0xFFF2F5F9.toInt()); gravity = Gravity.CENTER
+            textSize = 20f; setTextColor(Theme.TEXT_PRIMARY); gravity = Gravity.CENTER
+            setPadding(dp(12), 0, 0, 0)
         }
-        root.addView(previewLabel)
+        labelRow.addView(previewLabel)
+        root.addView(labelRow)
 
         val search = EditText(this).apply {
             hint = "Search brand or model"
-            textSize = 20f; setTextColor(0xFFF2F5F9.toInt())
-            setHintTextColor(0xFF8A97A8.toInt())
+            textSize = 20f; setTextColor(Theme.TEXT_PRIMARY)
+            setHintTextColor(Theme.TEXT_SECONDARY)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
         }
@@ -72,6 +86,7 @@ class CarPickerActivity : Activity() {
                 Prefs.saveCarPhoto(this, null)
                 preview.model = model
                 previewLabel.text = model.label
+                previewBadge.brand = model.brand
                 adapter.notifyDataSetChanged()
             }
         }
@@ -89,7 +104,8 @@ class CarPickerActivity : Activity() {
     private fun rebuild(query: String) {
         val q = query.trim().lowercase()
         val filtered = CarLibrary.MODELS.filter {
-            q.isEmpty() || it.label.lowercase().contains(q)
+            q.isEmpty() || it.label.lowercase().contains(q) ||
+                it.aliases.contains(q)
         }.sortedWith(compareBy({ it.brand }, { it.model }, { it.year }))
         val out = mutableListOf<Any>()
         var lastBrand: String? = null
@@ -112,7 +128,7 @@ class CarPickerActivity : Activity() {
             return if (row is String) {
                 TextView(this@CarPickerActivity).apply {
                     text = row.uppercase()
-                    textSize = 14f; setTextColor(0xFF8A97A8.toInt())
+                    textSize = 14f; setTextColor(Theme.TEXT_SECONDARY)
                     setPadding((8 * density).toInt(), (20 * density).toInt(),
                         (8 * density).toInt(), (8 * density).toInt())
                 }
@@ -123,7 +139,7 @@ class CarPickerActivity : Activity() {
                     text = (if (selected) "✓  " else "    ") + model.label
                     textSize = 20f
                     setTextColor(if (selected) Prefs.accent(this@CarPickerActivity)
-                        else Color.parseColor("#F2F5F9"))
+                        else Theme.TEXT_PRIMARY)
                     gravity = Gravity.CENTER_VERTICAL
                     minHeight = (64 * density).toInt()
                     setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)

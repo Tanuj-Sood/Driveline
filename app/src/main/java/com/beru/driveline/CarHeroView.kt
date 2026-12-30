@@ -3,8 +3,14 @@ package com.beru.driveline
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -19,6 +25,12 @@ class CarHeroView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
     var accent: Int = Prefs.ACCENTS[0]
+        set(v) { field = v; invalidate() }
+    /** Car paint colour (separate from UI accent). */
+    var paintColor: Int = Prefs.PAINTS[2].second
+        set(v) { if (field != v) { field = v; tintedCache = null; invalidate() } }
+    /** Light-sweep position 0..1 during the drive-in animation; -1 = off. */
+    var sweep: Float = -1f
         set(v) { field = v; invalidate() }
     var model: CarModel = CarLibrary.MODELS[7]
         set(v) { field = v; invalidate() }
@@ -46,22 +58,79 @@ class CarHeroView @JvmOverloads constructor(
         return bmp
     }
 
-    /** Paint tint: colourise the silver base render toward the accent while
-     *  keeping luminance (studio shading/reflections preserved). */
-    private fun tintPaint(): Paint {
-        val r = Color.red(accent) / 255f
-        val g = Color.green(accent) / 255f
-        val b = Color.blue(accent) / 255f
-        // Blend toward white so dark accents still read as glossy paint.
-        val tr = 0.35f + 0.65f * r; val tg = 0.35f + 0.65f * g; val tb = 0.35f + 0.65f * b
-        val matrix = ColorMatrix(floatArrayOf(
-            tr, 0f, 0f, 0f, 0f,
-            0f, tg, 0f, 0f, 0f,
-            0f, 0f, tb, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f))
-        return Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(matrix)
+    private var tintedCache: Pair<String, Bitmap?>? = null
+    private var tintingKey: String? = null
+
+    /**
+     * Paint the silver studio render in [paintColor]. Per-pixel, cached:
+     * bright low-saturation pixels (the silver body) are remapped through the
+     * paint colour with luminance shading plus a white highlight term, so even
+     * black paint stays glossy. Dark/saturated pixels (glass, tyres, lights,
+     * studio background) are preserved. Runs off the UI thread.
+     */
+    private fun tintedRender(base: Bitmap): Bitmap? {
+        val key = model.id + ":" + paintColor
+        tintedCache?.let { if (it.first == key) return it.second }
+        if (tintingKey == key) return null
+        tintingKey = key
+        thread {
+            val out = try { applyPaint(base, paintColor) } catch (_: Exception) { null }
+            Handler(Looper.getMainLooper()).post {
+                if (tintingKey == key) {
+                    tintedCache = key to out; tintingKey = null; invalidate()
+                }
+            }
         }
+        return null
+    }
+
+    private fun applyPaint(base: Bitmap, paint: Int): Bitmap {
+        val w = base.width; val h = base.height
+        val pixels = IntArray(w * h)
+        base.getPixels(pixels, 0, w, 0, 0, w, h)
+        val pr = Color.red(paint) / 255f
+        val pg = Color.green(paint) / 255f
+        val pb = Color.blue(paint) / 255f
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = Color.red(c) / 255f
+            val g = Color.green(c) / 255f
+            val b = Color.blue(c) / 255f
+            val lum = 0.299f * r + 0.587f * g + 0.114f * b
+            val mx = max(r, max(g, b)); val mn = min(r, min(g, b))
+            val sat = if (mx == 0f) 0f else (mx - mn) / mx
+            val mask = clamp01((lum - 0.22f) / 0.18f) * clamp01((0.38f - sat) / 0.18f)
+            if (mask <= 0.001f) continue
+            val shade = 0.22f + 0.95f * lum.toDouble().pow(1.15).toFloat()
+            val hlBase = max(0f, (lum - 0.72f) / 0.28f)
+            val hl = hlBase * hlBase * 0.38f
+            val nr = min(1f, pr * shade + hl)
+            val ng = min(1f, pg * shade + hl)
+            val nb = min(1f, pb * shade + hl)
+            pixels[i] = Color.rgb(
+                (255 * (r * (1 - mask) + nr * mask)).toInt(),
+                (255 * (g * (1 - mask) + ng * mask)).toInt(),
+                (255 * (b * (1 - mask) + nb * mask)).toInt())
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun clamp01(v: Float) = max(0f, min(1f, v))
+
+    /** Diagonal light band sweeping across the car during drive-in. */
+    private fun drawSweep(canvas: Canvas, rect: RectF) {
+        if (sweep < 0f || sweep > 1f) return
+        val band = rect.width() * 0.28f
+        val x = rect.left - band + sweep * (rect.width() + band * 2)
+        val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(x, rect.top, x + band, rect.bottom,
+                intArrayOf(0x00000000, 0x38FFFFFF, 0x00000000),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        }
+        canvas.save()
+        canvas.clipRect(rect)
+        canvas.drawRect(rect, sweepPaint)
+        canvas.restore()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -75,11 +144,13 @@ class CarHeroView @JvmOverloads constructor(
                 RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), bmpPaint)
             return
         }
-        loadRender()?.let { bmp ->
+        loadRender()?.let { base ->
+            val bmp = tintedRender(base) ?: base
             val scale = minOf(w / bmp.width, h / bmp.height)
             val dw = bmp.width * scale; val dh = bmp.height * scale
-            canvas.drawBitmap(bmp, null,
-                RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), tintPaint())
+            val rect = RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2)
+            canvas.drawBitmap(bmp, null, rect, bmpPaint)
+            drawSweep(canvas, rect)
             return
         }
         val m = model
@@ -100,7 +171,7 @@ class CarHeroView @JvmOverloads constructor(
         }
         val noseX = 0.95f
         // Body silhouette
-        paint.color = accent
+        paint.color = paintColor
         val body = Path().apply {
             moveTo(w * 0.05f, base)
             lineTo(w * (rearTopX - 0.02f), h * (shoulderY + 0.08f))

@@ -33,6 +33,8 @@ open class SettingsActivity : Activity() {
         chime.isChecked = Prefs.chime(this)
         val voice = findViewById<Switch>(R.id.voiceSwitch)
         voice.isChecked = Prefs.voice(this)
+        val clock12 = findViewById<Switch>(R.id.clockSwitch)
+        clock12.isChecked = Prefs.clock12(this)
         val carModelButton = findViewById<Button>(R.id.carModelButton)
         carModelButton.text = "Car: " + CarLibrary.byId(Prefs.carModelId(this)).label
         carModelButton.setOnClickListener {
@@ -49,22 +51,62 @@ open class SettingsActivity : Activity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(colour)
-                    if (colour == selectedAccent)
-                        setStroke((4 * density).toInt(), 0xFFF2F5F9.toInt())
+                    setStroke((if (colour == selectedAccent) 4 else 1)
+                        .let { (it * density).toInt() },
+                        if (colour == selectedAccent) Theme.TEXT_PRIMARY
+                        else Theme.STROKE_STRONG)
                 }
                 setOnClickListener {
                     selectedAccent = colour
                     for (i in 0 until row.childCount) {
                         val bg = row.getChildAt(i).background as GradientDrawable
-                        bg.setStroke(
-                            if (Prefs.ACCENTS[i] == colour) (4 * density).toInt() else 0,
-                            0xFFF2F5F9.toInt())
+                        val sel = Prefs.ACCENTS[i] == colour
+                        bg.setStroke(((if (sel) 4 else 1) * density).toInt(),
+                            if (sel) Theme.TEXT_PRIMARY else Theme.STROKE_STRONG)
                     }
                 }
             }
             row.addView(swatch)
         }
 
+        // Car paint palette (incl. black); applies immediately.
+        val paintRow = findViewById<LinearLayout>(R.id.paintRow)
+        val paintName = findViewById<android.widget.TextView>(R.id.paintName)
+        paintName.text = Prefs.paintName(Prefs.paint(this))
+        Prefs.PAINTS.forEach { (name, colour) ->
+            val swatch = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    (52 * density).toInt(), (52 * density).toInt()
+                ).apply { marginEnd = (12 * density).toInt() }
+                contentDescription = name + " paint"
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(colour)
+                    val sel = colour == Prefs.paint(this@SettingsActivity)
+                    setStroke(((if (sel) 4 else 1) * density).toInt(),
+                        if (sel) Prefs.accent(this@SettingsActivity)
+                        else Theme.STROKE_STRONG)
+                }
+                setOnClickListener {
+                    Prefs.savePaint(this@SettingsActivity, colour)
+                    paintName.text = name
+                    for (i in 0 until paintRow.childCount) {
+                        val bg = paintRow.getChildAt(i).background as GradientDrawable
+                        val sel = Prefs.PAINTS[i].second == colour
+                        bg.setStroke(((if (sel) 4 else 1) * density).toInt(),
+                            if (sel) Prefs.accent(this@SettingsActivity)
+                            else Theme.STROKE_STRONG)
+                    }
+                }
+            }
+            paintRow.addView(swatch)
+        }
+        findViewById<Button>(R.id.carPlayButton).setOnClickListener {
+            PhoneLink.choose(this, PhoneLink.Kind.CARPLAY)
+        }
+        findViewById<Button>(R.id.androidAutoButton).setOnClickListener {
+            PhoneLink.choose(this, PhoneLink.Kind.ANDROID_AUTO)
+        }
         findViewById<Button>(R.id.photoButton).setOnClickListener {
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE)
@@ -83,6 +125,7 @@ open class SettingsActivity : Activity() {
         val save = findViewById<Button>(R.id.saveButton)
         if (isSetup) save.text = "Finish setup"
         save.setOnClickListener {
+            Prefs.saveClock12(this, clock12.isChecked)
             Prefs.save(this, nameInput.text.toString().trim(), selectedAccent,
                 chime.isChecked, voice.isChecked, greetingInput.text.toString().trim(),
                 logoInput.text.toString().trim(), Prefs.carStyle(this),

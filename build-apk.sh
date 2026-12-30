@@ -16,7 +16,7 @@ $BT/aapt2 compile --dir app/src/main/res -o $OUT/res.zip
 sed 's|<manifest |<manifest package="com.beru.driveline" |' app/src/main/AndroidManifest.xml > $OUT/AndroidManifest.xml
 $BT/aapt2 link -o $OUT/base.apk -I $AJAR --manifest $OUT/AndroidManifest.xml \
   --java $OUT/gen --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 2 --version-name 0.2.0 -A app/src/main/assets $OUT/res.zip
+  --version-code 3 --version-name 0.3.0 -A app/src/main/assets $OUT/res.zip
 mkdir -p $OUT/gen
 $TOOLS/kotlinc/bin/kotlinc -classpath $AJAR -d $OUT/classes \
   $(find app/src/main/java $OUT/gen -name "*.kt" -o -name "*.java" 2>/dev/null) 2>&1 | grep -v "^warning:" || true

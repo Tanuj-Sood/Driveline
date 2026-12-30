@@ -12,7 +12,7 @@
             android:textColor="@color/on_surface_muted" android:textSize="14sp" />
         <EditText android:id="@+id/nameInput"
             android:layout_width="match_parent" android:layout_height="64dp"
-            android:textColor="@color/on_surface" android:textSize="20sp"
+            android:textColor="@color/on_surface" android:textColorHint="@color/on_surface_muted" android:textSize="20sp"
             android:inputType="textPersonName" android:maxLines="1" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Accent colour"
@@ -20,6 +20,19 @@
         <LinearLayout android:id="@+id/accentRow"
             android:layout_width="match_parent" android:layout_height="72dp"
             android:orientation="horizontal" android:gravity="center_vertical" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Car paint"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <LinearLayout android:id="@+id/paintRow"
+            android:layout_width="match_parent" android:layout_height="72dp"
+            android:orientation="horizontal" android:gravity="center_vertical" />
+        <TextView android:id="@+id/paintName"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/on_surface" android:textSize="16sp" />
+        <Switch android:id="@+id/clockSwitch"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:text="12-hour clock (AM/PM)" android:textColor="@color/on_surface"
+            android:textSize="20sp" />
         <Switch android:id="@+id/chimeSwitch"
             android:layout_width="match_parent" android:layout_height="64dp"
             android:text="Startup chime" android:textColor="@color/on_surface"
@@ -29,43 +42,52 @@
             android:textColor="@color/on_surface_muted" android:textSize="14sp" />
         <EditText android:id="@+id/greetingInput"
             android:layout_width="match_parent" android:layout_height="64dp"
-            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+            android:textColor="@color/on_surface" android:textColorHint="@color/on_surface_muted" android:textSize="20sp" android:maxLines="1" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Startup logo text"
             android:textColor="@color/on_surface_muted" android:textSize="14sp" />
         <EditText android:id="@+id/logoInput"
             android:layout_width="match_parent" android:layout_height="64dp"
-            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+            android:textColor="@color/on_surface" android:textColorHint="@color/on_surface_muted" android:textSize="20sp" android:maxLines="1" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Your car"
             android:textColor="@color/on_surface_muted" android:textSize="14sp" />
         <Button android:id="@+id/carModelButton"
             android:layout_width="match_parent" android:layout_height="64dp"
-            android:text="Choose your car" android:textSize="20sp" />
+            android:text="Choose your car" android:textSize="20sp"  android:textColor="@color/on_surface"/>
         <Button android:id="@+id/photoButton"
             android:layout_width="wrap_content" android:layout_height="64dp"
             android:minWidth="240dp" android:layout_marginTop="16dp"
-            android:text="Use my car photo" android:textSize="20sp" />
+            android:text="Use my car photo" android:textSize="20sp"  android:textColor="@color/on_surface"/>
         <Button android:id="@+id/clearPhotoButton"
             android:layout_width="wrap_content" android:layout_height="64dp"
-            android:minWidth="240dp" android:text="Remove car photo" android:textSize="20sp" />
+            android:minWidth="240dp" android:text="Remove car photo" android:textSize="20sp"  android:textColor="@color/on_surface"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Weather city"
             android:textColor="@color/on_surface_muted" android:textSize="14sp" />
         <EditText android:id="@+id/cityInput"
             android:layout_width="match_parent" android:layout_height="64dp"
-            android:textColor="@color/on_surface" android:textSize="20sp" android:maxLines="1" />
+            android:textColor="@color/on_surface" android:textColorHint="@color/on_surface_muted" android:textSize="20sp" android:maxLines="1" />
         <Switch android:id="@+id/voiceSwitch"
             android:layout_width="match_parent" android:layout_height="64dp"
             android:text="Voice greeting" android:textColor="@color/on_surface"
             android:textSize="20sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Phone projection (uses your head unit's receiver app)"
+            android:textColor="@color/on_surface_muted" android:textSize="14sp" />
+        <Button android:id="@+id/carPlayButton"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:text="Choose Apple CarPlay app" android:textSize="20sp"  android:textColor="@color/on_surface"/>
+        <Button android:id="@+id/androidAutoButton"
+            android:layout_width="match_parent" android:layout_height="64dp"
+            android:text="Choose Android Auto app" android:textSize="20sp"  android:textColor="@color/on_surface"/>
         <Button android:id="@+id/homeButton"
             android:layout_width="wrap_content" android:layout_height="64dp"
             android:minWidth="280dp" android:layout_marginTop="16dp"
-            android:text="Set as home screen" android:textSize="20sp" />
+            android:text="Set as home screen" android:textSize="20sp"  android:textColor="@color/on_surface"/>
         <Button android:id="@+id/saveButton"
             android:layout_width="wrap_content" android:layout_height="64dp"
             android:minWidth="160dp" android:layout_marginTop="16dp"
-            android:text="Save" android:textSize="20sp" />
+            android:text="Save" android:textSize="20sp"  android:textColor="@color/on_surface"/>
     </LinearLayout>
 </ScrollView>
