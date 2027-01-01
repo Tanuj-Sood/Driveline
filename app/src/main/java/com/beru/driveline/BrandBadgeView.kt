@@ -50,24 +50,34 @@ class BrandBadgeView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
 
-    /** Vertical chrome gradient across [r]: bright top, mid grey, bright
-     *  lower band, dark foot — reads as polished metal on black. */
+    /** Photoreal chrome: 9-stop diagonal metallic gradient — specular
+     *  white crest, steel mid-tones, dark horizon line, bright lower
+     *  reflection band, dark foot. Diagonal axis mimics studio light. */
     private fun chromeShader(r: RectF) = LinearGradient(
-        0f, r.top, 0f, r.bottom,
+        r.left, r.top, r.right * 0.35f + r.left * 0.65f, r.bottom,
         intArrayOf(
-            0xFFFFFFFF.toInt(), 0xFFC9D1DA.toInt(), 0xFF7E8791.toInt(),
-            0xFFF2F5F8.toInt(), 0xFF9AA3AE.toInt(), 0xFF565E67.toInt()),
-        floatArrayOf(0f, 0.28f, 0.5f, 0.68f, 0.86f, 1f),
+            0xFFFFFFFF.toInt(), 0xFFE8EEF4.toInt(), 0xFFB9C3CE.toInt(),
+            0xFF79838E.toInt(), 0xFF4C545E.toInt(), 0xFFD7DEE6.toInt(),
+            0xFFF7FAFC.toInt(), 0xFF8E98A3.toInt(), 0xFF3E454E.toInt()),
+        floatArrayOf(0f, 0.14f, 0.30f, 0.44f, 0.52f, 0.62f, 0.72f,
+            0.88f, 1f),
         Shader.TileMode.CLAMP)
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) } // shadow layers
 
     private fun chromeFill(r: RectF): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL; shader = chromeShader(r)
+        // Subtle drop shadow lifts chrome off the enamel.
+        setShadowLayer(r.height() * 0.025f, 0f, r.height() * 0.018f,
+            0xAA000000.toInt())
     }
 
     private fun chromeStroke(r: RectF, width: Float): Paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; shader = chromeShader(r)
             strokeWidth = width
+            setShadowLayer(r.height() * 0.02f, 0f, r.height() * 0.014f,
+                0x99000000.toInt())
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
 
@@ -78,6 +88,14 @@ class BrandBadgeView @JvmOverloads constructor(
             null, Shader.TileMode.CLAMP)
         canvas.drawPath(path, fill)
         fill.shader = null
+        // Inner shadow: dark stroke just inside the enamel edge.
+        val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = r.height() * 0.05f
+            color = 0x66000000
+        }
+        canvas.save(); canvas.clipPath(path)
+        canvas.drawPath(path, inner); canvas.restore()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -109,6 +127,19 @@ class BrandBadgeView @JvmOverloads constructor(
             "mg" -> drawMg(canvas, r)
             "changan" -> drawChangan(canvas, r)
             else -> drawGeneric(canvas, r)
+        }
+
+        // Gloss reflection: soft white sheen across the top third.
+        run {
+            val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, r.top, 0f, r.top + boxH * 0.55f,
+                    intArrayOf(0x38FFFFFF, 0x00FFFFFF), null,
+                    Shader.TileMode.CLAMP)
+            }
+            canvas.save(); canvas.clipRect(r)
+            canvas.drawOval(RectF(r.left - boxW * 0.1f, r.top - boxH * 0.45f,
+                r.right + boxW * 0.1f, r.top + boxH * 0.42f), gloss)
+            canvas.restore()
         }
 
         if (shine in 0f..1f) {
@@ -144,9 +175,9 @@ class BrandBadgeView @JvmOverloads constructor(
     /** Honda: upright rounded-rectangle frame, tapered H whose legs are
      *  wide at the top, pinch at the crossbar and splay at the foot. */
     private fun drawHonda(canvas: Canvas, r: RectF) {
-        val frameW = r.height() * 1.18f
+        val frameW = r.height() * 1.26f
         val f = RectF(r.centerX() - frameW / 2, r.top, r.centerX() + frameW / 2, r.bottom)
-        val corner = f.height() * 0.20f
+        val corner = f.height() * 0.15f
         enamel(canvas, Path().apply { addRoundRect(f, corner, corner, Path.Direction.CW) }, f)
         canvas.drawRoundRect(f, corner, corner, chromeStroke(f, f.height() * 0.055f))
         val inset = f.height() * 0.075f
@@ -154,25 +185,36 @@ class BrandBadgeView @JvmOverloads constructor(
             RectF(f.left + inset, f.top + inset, f.right - inset, f.bottom - inset),
             corner * 0.75f, corner * 0.75f, chromeStroke(f, f.height() * 0.018f))
         val cx = f.centerX(); val cy = f.centerY()
-        val hw = f.width() * 0.52f; val hh = f.height() * 0.66f
+        val hw = f.width() * 0.58f; val hh = f.height() * 0.72f
         val top = cy - hh / 2; val bot = cy + hh / 2
         val chrome = chromeFill(f)
         // Each leg: outer edge straight, inner edge tapers in to the bar.
         fun leg(sign: Float) {
-            val outer = cx + sign * hw / 2
-            val innerTop = cx + sign * hw * 0.16f
-            val innerMid = cx + sign * hw * 0.24f
-            val innerBot = cx + sign * hw * 0.13f
+            // Real proportions: legs narrower at top, splaying outward
+            // to a wider foot; inner edge tapers toward the crossbar.
+            val outerTop = cx + sign * hw * 0.42f
+            val outerBot = cx + sign * hw * 0.50f
+            val innerTop = cx + sign * hw * 0.14f
+            val innerMid = cx + sign * hw * 0.23f
+            val innerBot = cx + sign * hw * 0.12f
             val path = Path().apply {
-                moveTo(outer, top)
+                moveTo(outerTop, top)
                 lineTo(innerTop, top)
-                lineTo(innerMid, cy - hh * 0.08f)
-                lineTo(innerMid, cy + hh * 0.08f)
+                lineTo(innerMid, cy - hh * 0.07f)
+                lineTo(innerMid, cy + hh * 0.07f)
                 lineTo(innerBot, bot)
-                lineTo(outer, bot)
+                lineTo(outerBot, bot)
                 close()
             }
             canvas.drawPath(path, chrome)
+            // Bevel edge highlight along the outer leg edge.
+            val bevel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = f.height() * 0.012f
+                color = 0xCCFFFFFF.toInt()
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(outerTop, top, outerBot, bot, bevel)
         }
         leg(-1f); leg(1f)
         canvas.drawRect(cx - hw * 0.26f, cy - hh * 0.06f,

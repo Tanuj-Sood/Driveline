@@ -28,7 +28,8 @@ class IconView(context: Context, var kind: Kind) : View(context) {
         val w = width.toFloat(); val h = height.toFloat()
         val u = minOf(w, h) / 24f
         stroke.color = tint; fill.color = tint
-        stroke.strokeWidth = 1.9f * u
+        // Thicker stroke stays crisp at low-density head-unit resolutions.
+        stroke.strokeWidth = 2.3f * u
         fun x(v: Float) = w / 2 + (v - 12) * u
         fun y(v: Float) = h / 2 + (v - 12) * u
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =

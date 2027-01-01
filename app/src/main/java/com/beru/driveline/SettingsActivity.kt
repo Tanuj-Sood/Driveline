@@ -264,37 +264,66 @@ open class SettingsActivity : Activity() {
                 BluetoothMusic.refresh(this); btDiag.text =
                     BluetoothMusic.diagnostics(this) })
             section.addView(obdButton("Open Bluetooth music app") {
-                if (!BluetoothMusic.launchBtMusicApp(this)) Toast.makeText(this,
-                    "No Bluetooth music app found on this unit",
+                when (BluetoothMusic.launchBtMusicOrSettings(this)) {
+                    "settings" -> Toast.makeText(this,
+                        "Bluetooth music screen not found — opened " +
+                        "Bluetooth settings instead", Toast.LENGTH_LONG).show()
+                    "failed" -> Toast.makeText(this,
+                        "Could not open Bluetooth on this unit — " +
+                        "send diagnosis below", Toast.LENGTH_LONG).show()
+                } })
+            section.addView(Switch(this).apply {
+                text = "Auto-open Bluetooth music when phone connects"
+                textSize = 18f; setTextColor(Theme.TEXT_PRIMARY)
+                minHeight = dp(60); isChecked = Prefs.btAutoOpen(this@SettingsActivity)
+                setOnCheckedChangeListener { _, on ->
+                    Prefs.saveBtAutoOpen(this@SettingsActivity, on) } })
+            section.addView(note("Vendor Bluetooth music only starts once " +
+                "its screen opens, so Driveline opens it for you when " +
+                "your phone connects, then presses play."))
+            section.addView(heading("Send diagnosis to developer"))
+            section.addView(note("Something not working? Send us the " +
+                "diagnosis — unit, Bluetooth and update facts plus recent " +
+                "Driveline log. No location, no contacts."))
+            // Two clear options side by side.
+            val diagRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL }
+            fun diagButton(label: String, action: () -> Unit): Button =
+                Button(this).apply {
+                    text = label; textSize = 17f; minHeight = dp(84)
+                    setTextColor(Theme.TEXT_PRIMARY)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { marginEnd = dp(8) }
+                    setOnClickListener { action() } }
+            diagRow.addView(diagButton(
+                "1 · Send to developer on GitHub") {
+                if (!Diagnosis.sendToGitHub(this)) Toast.makeText(this,
+                    "No browser found — use option 2 (manual fallback)",
+                    Toast.LENGTH_LONG).show()
+                else Toast.makeText(this,
+                    "Report filled in — just tap Submit in the browser",
                     Toast.LENGTH_LONG).show() })
-            section.addView(obdButton("Copy car report") {
-                try {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                        "Driveline car report", BluetoothMusic.carReport(this)))
-                    Toast.makeText(this, "Car report copied — paste it to us",
-                        Toast.LENGTH_LONG).show()
-                } catch (_: Throwable) {
-                    Toast.makeText(this, "Copy failed on this unit",
-                        Toast.LENGTH_LONG).show() } })
-            section.addView(obdButton("Send car report") {
-                try {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Driveline car report")
-                        putExtra(Intent.EXTRA_TEXT,
-                            BluetoothMusic.carReport(this@SettingsActivity))
-                    }
-                    startActivity(Intent.createChooser(send, "Send car report"))
-                } catch (_: Throwable) {
-                    Toast.makeText(this, "No app to send with on this unit",
-                        Toast.LENGTH_LONG).show() } })
-            section.addView(obdButton("Save car report as file") {
-                val path = BluetoothMusic.saveCarReport(this)
+            diagRow.addView(diagButton(
+                "2 · Save report file (manual fallback)") {
+                val path = Diagnosis.saveFile(this)
                 Toast.makeText(this,
-                    if (path != null) "Saved: $path"
+                    if (path != null)
+                        "Saved: $path — send this file to the developer"
                     else "Could not save report on this unit",
+                    Toast.LENGTH_LONG).show() })
+            section.addView(diagRow)
+            section.addView(note("Option 1 opens GitHub with the report " +
+                "already filled in — one tap on Submit sends it. If that " +
+                "fails (no internet/browser), option 2 saves the same " +
+                "report as a text file you can send manually."))
+            section.addView(obdButton("Copy diagnosis (secondary)") {
+                Toast.makeText(this,
+                    if (Diagnosis.copy(this)) "Diagnosis copied — paste it to us"
+                    else "Copy failed on this unit", Toast.LENGTH_LONG).show() })
+            section.addView(obdButton("Share diagnosis (secondary)") {
+                if (!Diagnosis.share(this)) Toast.makeText(this,
+                    "No app to share with on this unit",
                     Toast.LENGTH_LONG).show() })
             section.addView(heading("Date & time"))
             section.addView(note(
@@ -403,6 +432,16 @@ open class SettingsActivity : Activity() {
             section.addView(obdButton("Delete country map") {
                 OfflineMaps.clearCountry(this)
                 countryNote.text = "Installed: none" })
+            section.addView(heading("About Driveline"))
+            section.addView(note("Driveline " + UpdateCheck.current(this) +
+                " — free and open-source software under the GNU General " +
+                "Public License v3.0 (GPL-3.0). No payment, no " +
+                "subscription, made for the community.\n" +
+                "Source: github.com/Tanuj-Sood/Driveline\n" +
+                "Apple CarPlay / Android Auto run through companion " +
+                "receiver apps — see Phone page setup guide."))
+            section.addView(obdButton("CarPlay / Android Auto setup guide") {
+                PhoneLink.showGuide(this, PhoneLink.Kind.ANDROID_AUTO) })
             section.addView(heading("GPS & updates"))
             section.addView(obdButton("GPS diagnostics") {
                 startActivity(Intent(this, GpsDiagActivity::class.java)) })
@@ -411,7 +450,7 @@ open class SettingsActivity : Activity() {
             toggle("Check for updates on Wi-Fi at startup",
                 { Prefs.updateAuto(this) }, { Prefs.saveUpdateAuto(this, it) })
             section.addView(obdButton(
-                "Check for updates (current " + UpdateCheck.CURRENT + ")") {
+                "Check for updates (current " + UpdateCheck.current(this) + ")") {
                 UpdateCheck.check(this, silentIfCurrent = false) })
             section.addView(note("Clock source: " + TimeFix.source +
                 ". Wrong date with no GPS/internet? Set it once below " +

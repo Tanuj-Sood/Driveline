@@ -442,7 +442,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Ui.pressable(btn)
         btn.addView(IconView(this, icon).apply {
             tint = Theme.ACCENT
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) })
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)) })
         btn.addView(label(text, 12f, Theme.TEXT_PRIMARY).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0); maxLines = 1 })
         return btn
@@ -480,19 +480,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         rail.addView(railButton(IconView.Kind.APPS, "Apps") { showDrawer() })
         if (landscape) rail.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(1), 0, 1f) })
+        // Display + Settings + Voice stacked full-width: tester could
+        // not find Settings ("have to come into display to get all the
+        // settings") and the old half-width buttons clipped labels.
         val bottomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        bottomRow.addView(railButton(IconView.Kind.DISPLAY, "Display") {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        fun smallRail(icon: IconView.Kind, text: String, action: () -> Unit) {
+            bottomRow.addView(railButton(icon, text, action).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(84), dp(64))
+                ((this as LinearLayout).getChildAt(0) as? IconView)
+                    ?.layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            })
+        }
+        smallRail(IconView.Kind.DISPLAY, "Display") {
             try { startActivity(Intent(this, DisplayActivity::class.java)) }
             catch (_: Throwable) {
-                startActivity(Intent(this, SettingsActivity::class.java)) }
-        }.apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(56)) })
-        bottomRow.addView(railButton(IconView.Kind.VOICE, "Voice") {
+                startActivity(Intent(this, SettingsActivity::class.java)) } }
+        smallRail(IconView.Kind.SETTINGS, "Settings") {
+            try { startActivity(Intent(this, SettingsActivity::class.java)) }
+            catch (_: Throwable) { } }
+        smallRail(IconView.Kind.VOICE, "Voice") {
             try { startActivity(Intent("android.intent.action.VOICE_COMMAND")) }
             catch (_: Throwable) {
                 Toast.makeText(this, "Voice assistant not available on this unit",
-                    Toast.LENGTH_SHORT).show() }
-        }.apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(56)) })
+                    Toast.LENGTH_SHORT).show() } }
         rail.addView(bottomRow)
         return rail
     }
@@ -1232,7 +1243,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             BluetoothMusic.connected(this) &&
                 activeController()?.metadata == null -> {
-                if (!BluetoothMusic.launchBtMusicApp(this)) openMusic()
+                if (BluetoothMusic.launchBtMusicOrSettings(this) == "failed")
+                    openMusic()
             }
             else -> openMusic()
         }
@@ -1277,7 +1289,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             Ui.pressable(btn)
             btn.addView(IconView(this, icon).apply {
                 tint = Theme.ACCENT
-                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) })
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)) })
             btn.addView(label(text, 13f, Theme.TEXT_PRIMARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(4), 0, 0)
@@ -1515,8 +1527,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try { root.removeView(splash) } catch (_: Throwable) { } }
         }
         splash.setOnClickListener { finish() }
+        // Some units ship animator duration scale 0 / animations off,
+        // which makes every fade instant/invisible. Force scale 1 for
+        // our process so the welcome sequence actually runs.
+        try {
+            val m = ValueAnimator::class.java
+                .getMethod("setDurationScale", Float::class.javaPrimitiveType)
+            m.invoke(null, 1f)
+        } catch (_: Throwable) { }
+        DiagLog.log("ui", "splash start, animator scale=" +
+            try { android.provider.Settings.Global.getFloat(contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+                .toString() } catch (_: Throwable) { "?" })
+        // Sequential fades via postDelayed: calling view.animate() again
+        // on the same view REPLACES the running animation, so the old
+        // code's second emblem/car/headlight calls cancelled the first
+        // fades — welcome looked broken on the tester unit.
+        fun fade(v: View, to: Float, dur: Long, delay: Long) {
+            handler.postDelayed({
+                try { v.animate().alpha(to).setDuration(dur).start() }
+                catch (_: Throwable) { v.alpha = to }
+            }, delay)
+        }
         emblem.alpha = 0f; emblem.scaleX = 0.8f; emblem.scaleY = 0.8f
-        emblem.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(800).start()
+        handler.postDelayed({
+            try { emblem.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(800).start() }
+            catch (_: Throwable) { emblem.alpha = 1f }
+        }, 50)
         // Chrome shine sweep + blinking glow on the emblem.
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 900; startDelay = 350
@@ -1530,19 +1568,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addUpdateListener { emblem.glow = it.animatedValue as Float }
             start() }
         line.alpha = 0f; line.scaleX = 0.1f
-        line.animate().alpha(1f).scaleX(1f).setDuration(700).setStartDelay(700).start()
-        emblem.animate().alpha(0.85f).setDuration(600).setStartDelay(2100).start()
-        // Silhouette + headlights, then full reveal.
-        splashCar.animate().alpha(0.18f).setDuration(500).setStartDelay(1300).start()
-        // Headlights blink twice, then stay for the reveal.
-        listOf(1500L to 1f, 1750L to 0.15f, 1950L to 1f, 2150L to 0.15f,
-            2350L to 1f).forEach { (delay, a) ->
-            headlights.animate().alpha(a).setDuration(160)
-                .setStartDelay(delay).start()
-        }
-        splashCar.animate().alpha(1f).setDuration(800).setStartDelay(1900)
-            .setInterpolator(DecelerateInterpolator()).start()
-        headlights.animate().alpha(0f).setDuration(500).setStartDelay(2000).start()
+        handler.postDelayed({
+            try { line.animate().alpha(1f).scaleX(1f).setDuration(700).start() }
+            catch (_: Throwable) { line.alpha = 1f; line.scaleX = 1f }
+        }, 700)
+        fade(emblem, 0.9f, 600, 2300)
+        // Silhouette + headlights blink twice, then full reveal.
+        fade(splashCar, 0.22f, 500, 1300)
+        fade(headlights, 1f, 160, 1500)
+        fade(headlights, 0.15f, 160, 1750)
+        fade(headlights, 1f, 160, 1950)
+        fade(headlights, 0.15f, 160, 2150)
+        fade(headlights, 1f, 160, 2350)
+        fade(headlights, 0f, 500, 2700)
+        handler.postDelayed({
+            try { splashCar.animate().alpha(1f).setDuration(800)
+                .setInterpolator(DecelerateInterpolator()).start() }
+            catch (_: Throwable) { splashCar.alpha = 1f }
+        }, 2000)
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 900; startDelay = 2100
             addUpdateListener { splashCar.sweep = it.animatedValue as Float }
@@ -1551,12 +1594,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     splashCar.sweep = -1f } })
             start() }
         welcome.translationY = dp(24).toFloat()
-        welcome.animate().alpha(1f).translationY(0f).setDuration(700)
-            .setStartDelay(2400)
-            .setInterpolator(DecelerateInterpolator(1.6f)).start()
-        sub.animate().alpha(1f).setDuration(600).setStartDelay(2600).start()
-        modelText.animate().alpha(1f).setDuration(600).setStartDelay(2700).start()
-        handler.postDelayed({ finish() }, 3_900)
+        handler.postDelayed({
+            try { welcome.animate().alpha(1f).translationY(0f)
+                .setDuration(700)
+                .setInterpolator(DecelerateInterpolator(1.6f)).start() }
+            catch (_: Throwable) { welcome.alpha = 1f }
+        }, 2400)
+        fade(sub, 1f, 600, 2650)
+        fade(modelText, 1f, 600, 2750)
+        // Safety: whatever the unit's animator does, welcome is visible.
+        handler.postDelayed({
+            if (!finished) {
+                emblem.alpha = maxOf(emblem.alpha, 0.9f)
+                splashCar.alpha = 1f; welcome.alpha = 1f
+                welcome.translationY = 0f; sub.alpha = 1f
+                modelText.alpha = 1f
+            }
+        }, 3400)
+        handler.postDelayed({ finish() }, 4_300)
     }
 
     private fun loadCarPhoto(): android.graphics.Bitmap? {

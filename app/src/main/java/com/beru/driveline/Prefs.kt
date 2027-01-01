@@ -121,6 +121,10 @@ object Prefs {
     fun saveHeadlightReminder(c: Context, v: Boolean) = p(c).edit().putBoolean("headlightReminder", v).apply()
     fun doorBeep(c: Context) = p(c).getBoolean("doorBeep", true)
     fun saveDoorBeep(c: Context, v: Boolean) = p(c).edit().putBoolean("doorBeep", v).apply()
+    /** Open the unit's Bluetooth music screen when a phone connects for
+     *  music (vendor AVRCP apps only start playing once opened). Default on. */
+    fun btAutoOpen(c: Context) = p(c).getBoolean("btAutoOpen", true)
+    fun saveBtAutoOpen(c: Context, v: Boolean) = p(c).edit().putBoolean("btAutoOpen", v).apply()
     fun updateAuto(c: Context) = p(c).getBoolean("updateAuto", true)
     fun saveUpdateAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("updateAuto", v).apply()
     fun fontScale(c: Context) = p(c).getFloat("fontScale", 1f)

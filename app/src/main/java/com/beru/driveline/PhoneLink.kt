@@ -7,10 +7,14 @@ import android.content.pm.ResolveInfo
 import android.widget.Toast
 
 /**
- * Phone projection (Apple CarPlay / Android Auto) is provided by the head
- * unit's own receiver app or dongle — a launcher cannot implement those
- * licensed protocols. Driveline detects that receiver app and launches it
- * from prominent home buttons, remembering the user's choice.
+ * Apple CarPlay / Android Auto via companion receiver apps.
+ * Driveline is GPL-3.0 and free for the community. This build integrates
+ * with receiver apps already on the unit (vendor ZLink-type apps, or
+ * open-source companions such as Headunit Revived): detect, launch from
+ * the Phone page/home buttons, remember the choice, and guide setup
+ * with download links when none is installed. Embedding a receiver
+ * engine inside Driveline is the next phase, with proper licence
+ * notices — no third-party code is copied into this build.
  */
 object PhoneLink {
     enum class Kind(val label: String, val keywords: List<String>) {
@@ -20,6 +24,50 @@ object PhoneLink {
         ANDROID_AUTO("Android Auto", listOf(
             "android auto", "gearhead", "zlink", "autolink", "carlink",
             "tlink", "easyconnection", "phoenix", "car link", "phone link"))
+    }
+
+    /** Known companion receiver packages (open-source + vendor). */
+    val companionPackages = listOf(
+        "com.andrerinas.headunitrevived", // Headunit Revived (AA/CarPlay beta)
+        "gb.xxy.hr",                      // Headunit Reloaded lineage
+        "com.zjinnova.zlink", "com.zjinnova.zlink5",
+        "com.syu.carlink", "com.carlink", "com.tlink",
+        "net.easyconn.carman", "com.easyconnection",
+        "com.phoenix.carplay", "com.autolink"
+    )
+
+    fun installedCompanions(activity: Activity): List<String> =
+        companionPackages.filter { pkg ->
+            try { activity.packageManager.getPackageInfo(pkg, 0); true }
+            catch (_: Throwable) { false }
+        }
+
+    /** Setup guide with download links when no receiver is installed. */
+    fun showGuide(activity: Activity, kind: Kind) {
+        AlertDialog.Builder(activity)
+            .setTitle("${kind.label} setup")
+            .setMessage(
+                "Driveline is free and open source (GPL-3.0). " +
+                "${kind.label} runs through a companion receiver app:\n\n" +
+                "1. If your unit came with a CarPlay/Android Auto app " +
+                "(often called ZLink, T-Link or EasyConnection), tap " +
+                "\"Choose app\" and pick it — Driveline remembers it.\n\n" +
+                "2. No receiver app? Install the free open-source " +
+                "Headunit Revived companion, then come back and choose it.\n\n" +
+                "3. Connect your phone by USB (or wireless if the " +
+                "receiver supports it) and tap ${kind.label} here.")
+            .setPositiveButton("Get Headunit Revived (free)") { _, _ ->
+                try { activity.startActivity(Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse(
+                        "https://github.com/andre-rinas/HeadunitRevived/releases")))
+                } catch (_: Throwable) {
+                    Toast.makeText(activity,
+                        "Open github.com/andre-rinas/HeadunitRevived/releases",
+                        Toast.LENGTH_LONG).show() } }
+            .setNeutralButton("Choose app") { _, _ ->
+                choose(activity, kind, launchableApps(activity)) }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     fun savedPackage(activity: Activity, kind: Kind): String? =
@@ -61,6 +109,10 @@ object PhoneLink {
             if (launchPackage(activity, pkg)) return
             savePackage(activity, kind, null) // app was uninstalled
         }
+        installedCompanions(activity).firstOrNull()?.let { pkg ->
+            savePackage(activity, kind, pkg)
+            if (launchPackage(activity, pkg)) return
+        }
         val found = candidates(activity, kind)
         when {
             found.size == 1 -> {
@@ -69,14 +121,7 @@ object PhoneLink {
                 if (!launchPackage(activity, pkg)) choose(activity, kind)
             }
             found.size > 1 -> choose(activity, kind, found)
-            else -> {
-                Toast.makeText(activity,
-                    "No ${kind.label} receiver app found on this unit. " +
-                        "${kind.label} needs the head unit's receiver app/dongle; " +
-                        "pick it manually if it is installed under another name.",
-                    Toast.LENGTH_LONG).show()
-                choose(activity, kind, launchableApps(activity))
-            }
+            else -> showGuide(activity, kind)
         }
     }
 

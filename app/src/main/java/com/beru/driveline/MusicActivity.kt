@@ -364,10 +364,14 @@ class MusicActivity : Activity() {
             background = roundedCard(STROKE)
             minHeight = dp(52)
             setOnClickListener {
-                if (!BluetoothMusic.launchBtMusicApp(this@MusicActivity))
-                    android.widget.Toast.makeText(this@MusicActivity,
-                        "No Bluetooth music app found on this unit",
+                when (BluetoothMusic.launchBtMusicOrSettings(this@MusicActivity)) {
+                    "settings" -> android.widget.Toast.makeText(this@MusicActivity,
+                        "Bluetooth music screen not found — opened Bluetooth settings",
                         android.widget.Toast.LENGTH_LONG).show()
+                    "failed" -> android.widget.Toast.makeText(this@MusicActivity,
+                        "Could not open Bluetooth — send diagnosis from Settings",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
         box.addView(row)
@@ -392,7 +396,8 @@ class MusicActivity : Activity() {
                 BluetoothMusic.btMusicApps(this).isNotEmpty() ->
                     "Phone not detected yet. Pair/connect your phone, " +
                         "or open the unit Bluetooth app below."
-                else -> "No Bluetooth music app found on this unit."
+                else -> "Bluetooth music screen not detected yet. Connect " +
+                    "your phone, or tap Open Bluetooth app below."
             }
             btAccessButton.visibility =
                 if (BluetoothMusic.hasNotificationAccess(this)) View.GONE

@@ -21,6 +21,29 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Vendor Bluetooth stacks on head units (music/phone screens) -->
+        <package android:name="com.jancar.bluetooth" />
+        <package android:name="com.autochips.bluetooth" />
+        <package android:name="com.syu.bluetooth" />
+        <package android:name="com.ts.bluetooth" />
+        <package android:name="com.nwd.bluetooth" />
+        <package android:name="com.junsun.bluetooth" />
+        <package android:name="com.hiword.bluetooth" />
+        <package android:name="com.wits.bluetooth" />
+        <package android:name="com.dofun.bluetooth" />
+        <package android:name="com.mediatek.bluetooth" />
+        <package android:name="com.yc.bluetooth" />
+        <package android:name="com.xdja.bluetooth" />
+        <package android:name="com.roadrover.bluetooth" />
+        <package android:name="com.caska.bluetooth" />
+        <package android:name="com.eonon.bluetooth" />
+        <!-- CarPlay / Android Auto companion receivers -->
+        <package android:name="com.andrerinas.headunitrevived" />
+        <package android:name="gb.xxy.hr" />
+        <package android:name="com.zjinnova.zlink" />
+        <package android:name="com.zjinnova.zlink5" />
+        <package android:name="com.syu.carlink" />
+        <package android:name="net.easyconn.carman" />
     </queries>
     <application
         android:label="@string/app_name"

@@ -82,6 +82,11 @@ class PhoneActivity : Activity() {
             PhoneLink.open(this, PhoneLink.Kind.ANDROID_AUTO)
         }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f) })
         left.addView(proj)
+        left.addView(bigButton("CarPlay / Android Auto setup guide (free)") {
+            PhoneLink.showGuide(this, PhoneLink.Kind.ANDROID_AUTO)
+        }.apply { layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
+            topMargin = dp(10) } })
         left.addView(bigButton("Bluetooth settings") {
             try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
             catch (_: Throwable) {
@@ -96,10 +101,14 @@ class PhoneActivity : Activity() {
         }.apply { layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) } })
         left.addView(bigButton("Open Bluetooth music app") {
-            if (!BluetoothMusic.launchBtMusicApp(this))
-                Toast.makeText(this,
-                    "No Bluetooth music app found on this unit",
+            when (BluetoothMusic.launchBtMusicOrSettings(this)) {
+                "settings" -> Toast.makeText(this,
+                    "Bluetooth music screen not found — opened Bluetooth settings",
                     Toast.LENGTH_LONG).show()
+                "failed" -> Toast.makeText(this,
+                    "Could not open Bluetooth — send diagnosis from Settings",
+                    Toast.LENGTH_LONG).show()
+            }
         }.apply { layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) } })
         if (!BluetoothMusic.hasNotificationAccess(this)) {

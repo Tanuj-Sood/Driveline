@@ -60,6 +60,29 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.5.2
+- Bluetooth music: explicit vendor-stack detection (Jancar/8227L and other
+  head-unit Bluetooth packages) with direct music-screen launch, auto-open
+  + play when a phone connects (Settings toggle, default on), no more
+  "no Bluetooth music app found" dead end — falls back to Bluetooth
+  settings with an explanation.
+- Update check: TLS 1.2 forced on old Android, four fallback endpoints
+  (GitHub API, repo `version.json`, releases redirect, atom feed), exact
+  failure shown with manual-update route. Current version read from the
+  installed package, not hardcoded.
+- Welcome animation: sequential fades no longer cancel each other,
+  animator duration scale forced on, welcome text guaranteed visible.
+- Settings button on the home rail; bigger, crisper rail icons.
+- Send diagnosis to developer: one tap opens a prefilled GitHub issue;
+  manual fallback saves the report file. Report includes recent in-app
+  log (no location/contacts).
+- Map tile downloads use the same TLS fix and log failures.
+- Driveline is now fully open source under GPL-3.0, free for the
+  community. Apple CarPlay / Android Auto run through companion
+  receiver apps (detected and launched from the Phone page, with an
+  in-app setup guide and download links); embedding a receiver is a
+  next phase with proper licence notices.
+
 ### v0.5.1
 - Bluetooth music deep fix: vendor Bluetooth apps are now found across
   firmwares (including labels like "Bluetooth_Music" and apps hidden from
@@ -264,10 +287,11 @@ Android you can. Design changes should follow the tokens above.
 
 ## Licence
 
-Driveline is proprietary software. Copyright (c) 2026 Tanuj Sood.
-All rights reserved.
+Driveline is free and open-source software, released under the
+**GNU General Public License v3.0** (GPL-3.0). Copyright (c) 2026
+Tanuj Sood and contributors.
 
-You may download and install Driveline for personal testing on your own
-Android head unit and report issues or feedback. Copying, redistribution,
-commercial use, and distribution of modified versions require prior written
-permission. See [LICENSE](LICENSE) for the full terms.
+You may use, study, share and modify Driveline under the GPL-3.0 terms;
+derivative works must remain under the same licence. See
+[LICENSE](LICENSE) for the full terms. Free for the community — no
+payment, no subscription.

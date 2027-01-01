@@ -122,11 +122,12 @@ object OfflineMaps {
     private fun fetchTile(file: File, z: Int, x: Int, y: Int): Long {
         var conn: HttpURLConnection? = null
         return try {
-            conn = URL("https://tile.openstreetmap.org/$z/$x/$y.png")
-                .openConnection() as HttpURLConnection
+            conn = Net.open("https://tile.openstreetmap.org/$z/$x/$y.png", UA)
             conn.connectTimeout = 8000; conn.readTimeout = 10000
-            conn.setRequestProperty("User-Agent", UA)
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return 0
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                DiagLog.log("maps", "tile $z/$x/$y HTTP ${conn.responseCode}")
+                return 0
+            }
             val data = conn.inputStream.readBytes()
             if (data.isEmpty()) return 0
             file.parentFile?.mkdirs()
@@ -134,7 +135,11 @@ object OfflineMaps {
             FileOutputStream(tmp).use { it.write(data) }
             if (!tmp.renameTo(file)) tmp.delete()
             data.size.toLong()
-        } catch (_: Throwable) { 0 } finally {
+        } catch (e: Throwable) {
+            DiagLog.log("maps", "tile $z/$x/$y failed: " +
+                "${e.javaClass.simpleName} ${e.message ?: ""}")
+            0
+        } finally {
             try { conn?.disconnect() } catch (_: Throwable) { }
         }
     }
@@ -267,8 +272,7 @@ object TimeFix {
         if (!OfflineMaps.hasInternet(context)) return
         Thread {
             try {
-                val conn = java.net.URL("https://tile.openstreetmap.org/0/0/0.png")
-                    .openConnection() as java.net.HttpURLConnection
+                val conn = Net.open("https://tile.openstreetmap.org/0/0/0.png")
                 conn.connectTimeout = 6000; conn.readTimeout = 6000
                 conn.requestMethod = "HEAD"
                 conn.setRequestProperty("User-Agent", "Driveline/0.5")

@@ -101,10 +101,36 @@ object BluetoothMusic {
 
     @Volatile private var proxies = mutableMapOf<Int, BluetoothProfile>()
     @Volatile private var receiverRegistered = false
+    @Volatile private var sessionListenerRegistered = false
     @Volatile private var aclConnected = false
     @Volatile private var aclDeviceName: String? = null
     @Volatile var lastKeyLog: String = "no media key sent yet"
         private set
+    @Volatile var lastLaunchLog: String = "no launch attempted yet"
+        private set
+    @Volatile private var appContext: Context? = null
+    @Volatile private var autoOpenedFor: String? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Known vendor Bluetooth packages on head units (8227L/Jancar,
+     *  AutoChips, FYT/SYU, TS, MTK…). These often have no launcher entry
+     *  and a non-English label, so label matching alone misses them —
+     *  tester unit (alps 8227L_demo) reported "none found" while its
+     *  Bluetooth_Music screen worked. Checked explicitly, first. */
+    val knownVendorPackages = listOf(
+        "com.jancar.bluetooth", "com.autochips.bluetooth",
+        "com.syu.bluetooth", "com.ts.bluetooth", "com.nwd.bluetooth",
+        "com.junsun.bluetooth", "com.hiword.bluetooth",
+        "com.wits.bluetooth", "com.dofun.bluetooth",
+        "com.mediatek.bluetooth", "com.yc.bluetooth",
+        "com.xdja.bluetooth", "com.roadrover.bluetooth",
+        "com.caska.bluetooth", "com.eonon.bluetooth"
+    )
+    /** Music activity class names vendor stacks use, tried in order. */
+    private val knownMusicActivities = listOf(
+        "BTMusicActivity", "BluetoothMusicActivity", "MusicActivity",
+        "A2dpActivity", "BluetoothActivity", "MainActivity"
+    )
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -115,9 +141,12 @@ object BluetoothMusic {
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
                         aclConnected = true
                         aclDeviceName = try { dev?.name } catch (_: Throwable) { null }
+                        DiagLog.log("bt", "ACL connected: $aclDeviceName")
                     }
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                         aclConnected = false; aclDeviceName = null
+                        autoOpenedFor = null
+                        DiagLog.log("bt", "ACL disconnected")
                     }
                     // A2DP / headset profile state broadcasts (string actions
                     // so no hidden constants are needed).
@@ -127,8 +156,11 @@ object BluetoothMusic {
                         if (st == BluetoothProfile.STATE_CONNECTED) {
                             aclConnected = true
                             aclDeviceName = try { dev?.name } catch (_: Throwable) { aclDeviceName }
+                            DiagLog.log("bt", "profile connected: ${intent.action} $aclDeviceName")
+                            if (intent.action?.contains("a2dp") == true)
+                                maybeAutoOpen()
                         } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
-                            aclConnected = false
+                            aclConnected = false; autoOpenedFor = null
                         }
                     }
                 }
@@ -138,8 +170,30 @@ object BluetoothMusic {
 
     /** Start proxies + receiver. Safe to call repeatedly; re-arms after the
      *  adapter was off (old code latched "started" forever). */
+    /** Vendor AVRCP apps only start the music service once their screen
+     *  opens, so on A2DP connect open it (once per connection, setting
+     *  in Settings, default on) and press play shortly after. */
+    private fun maybeAutoOpen() {
+        val ctx = appContext ?: return
+        try {
+            if (!Prefs.btAutoOpen(ctx)) return
+            val who = aclDeviceName ?: "phone"
+            if (autoOpenedFor == who) return
+            autoOpenedFor = who
+            mainHandler.postDelayed({
+                val ok = launchBtMusicApp(ctx)
+                DiagLog.log("bt", "auto-open on A2DP connect: $ok ($lastLaunchLog)")
+                if (ok) mainHandler.postDelayed({
+                    sendTransport(ctx, Transport.PLAY)
+                }, 1500)
+            }, 800)
+        } catch (e: Throwable) { DiagLog.log("bt", "auto-open failed: $e") }
+    }
+
     fun refresh(context: Context) {
         val app = context.applicationContext
+        appContext = app
+        DiagLog.init(app)
         try {
             if (!receiverRegistered) {
                 val f = IntentFilter().apply {
@@ -163,6 +217,21 @@ object BluetoothMusic {
                     proxies.remove(profile)
                 }
             }
+            // Log media sessions as they appear (vendor A2DP service
+            // registers one only once its screen/service starts).
+            try {
+                if (!sessionListenerRegistered && hasNotificationAccess(app)) {
+                    sessionListenerRegistered = true
+                    val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE)
+                        as MediaSessionManager
+                    msm.addOnActiveSessionsChangedListener({ controllers ->
+                        DiagLog.log("bt", "media sessions now: " +
+                            (controllers?.joinToString(", ") { it.packageName }
+                                ?: "none"))
+                    }, ComponentName(app, MediaAccessService::class.java),
+                        android.os.Handler(android.os.Looper.getMainLooper()))
+                }
+            } catch (_: Throwable) { }
             for (p in listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET,
                 PROFILE_AVRCP_CONTROLLER, PROFILE_AVRCP_TARGET)) {
                 if (!proxies.containsKey(p)) {
@@ -281,10 +350,23 @@ object BluetoothMusic {
 
     /** Every installed app that looks like a vendor Bluetooth music/phone
      *  app — launcher apps first, then the rest of the package list. */
+    fun installedKnownVendors(context: Context): List<String> =
+        knownVendorPackages.filter { pkg ->
+            try { context.packageManager.getPackageInfo(pkg, 0); true }
+            catch (_: Throwable) { false }
+        }
+
     fun btMusicApps(context: Context): List<Pair<String, String>> {
         val out = linkedMapOf<String, String>() // pkg -> label
         try {
             val pm = context.packageManager
+            // Known vendor stacks first — explicit, no label guessing.
+            for (pkg in installedKnownVendors(context)) {
+                val label = try {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: Throwable) { "Bluetooth music" }
+                out[pkg] = label.ifBlank { "Bluetooth music" }
+            }
             fun consider(label: String, pkg: String) {
                 if (pkg == context.packageName) return
                 if (btExclude.any { pkg == it || pkg.startsWith("$it.") }) return
@@ -316,29 +398,100 @@ object BluetoothMusic {
     }
 
     fun launchBtMusicApp(context: Context): Boolean {
+        val pm = context.packageManager
+        val attempts = mutableListOf<String>()
+        fun tryStart(i: Intent, what: String): Boolean = try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+            attempts.add("$what OK"); true
+        } catch (e: Throwable) {
+            attempts.add("$what: ${e.javaClass.simpleName}"); false
+        }
+        // 1) Known vendor packages: explicit music activity components.
+        for (pkg in installedKnownVendors(context)) {
+            val activities = try {
+                pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES)
+                    .activities?.map { it.name } ?: emptyList()
+            } catch (_: Throwable) { emptyList() }
+            val ordered = activities.sortedByDescending { name ->
+                val n = name.lowercase()
+                when { "btmusic" in n -> 4; "music" in n -> 3
+                    "a2dp" in n -> 2; "bluetooth" in n -> 1; else -> 0 }
+            }
+            for (act in ordered) {
+                if (tryStart(Intent(Intent.ACTION_MAIN)
+                        .setComponent(ComponentName(pkg, act)), "$pkg/$act")) {
+                    lastLaunchLog = attempts.joinToString("; ")
+                    DiagLog.log("bt", "launch: $lastLaunchLog"); return true
+                }
+            }
+            // Activity list hidden: guess the standard class names.
+            if (ordered.isEmpty()) for (cls in knownMusicActivities) {
+                for (prefix in listOf(pkg, "$pkg.activity", "$pkg.music",
+                    "$pkg.ui")) {
+                    if (tryStart(Intent(Intent.ACTION_MAIN).setComponent(
+                            ComponentName(pkg, "$prefix.$cls")),
+                            "$pkg/$prefix.$cls")) {
+                        lastLaunchLog = attempts.joinToString("; ")
+                        DiagLog.log("bt", "launch: $lastLaunchLog"); return true
+                    }
+                }
+            }
+            pm.getLaunchIntentForPackage(pkg)?.let {
+                if (tryStart(it, "$pkg launcher")) {
+                    lastLaunchLog = attempts.joinToString("; ")
+                    DiagLog.log("bt", "launch: $lastLaunchLog"); return true
+                }
+            }
+        }
+        // 2) Anything else that looked like a BT music app.
         for ((_, pkg) in btMusicApps(context)) {
+            if (pkg in knownVendorPackages) continue
+            pm.getLaunchIntentForPackage(pkg)?.let {
+                if (tryStart(it, "$pkg launcher")) {
+                    lastLaunchLog = attempts.joinToString("; ")
+                    DiagLog.log("bt", "launch: $lastLaunchLog"); return true
+                }
+            }
             try {
-                val i = context.packageManager.getLaunchIntentForPackage(pkg)
-                if (i != null) {
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(i); return true
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES)
+                val act = info.activities
+                    ?.sortedByDescending { it.name.lowercase().contains("music") }
+                    ?.firstOrNull { it.exported } ?: continue
+                if (tryStart(Intent(Intent.ACTION_MAIN)
+                        .setComponent(ComponentName(pkg, act.name)),
+                        "$pkg/${act.name}")) {
+                    lastLaunchLog = attempts.joinToString("; ")
+                    DiagLog.log("bt", "launch: $lastLaunchLog"); return true
                 }
             } catch (_: Throwable) { }
-            // No launcher entry: try the package's main activity directly.
+        }
+        lastLaunchLog = if (attempts.isEmpty())
+            "no vendor BT package installed/found"
+            else attempts.joinToString("; ")
+        DiagLog.log("bt", "launch failed: $lastLaunchLog")
+        return false
+    }
+
+    fun openBluetoothSettings(context: Context): Boolean {
+        for (action in listOf(Settings.ACTION_BLUETOOTH_SETTINGS,
+            "android.settings.BLUETOOTH_SETTINGS",
+            Settings.ACTION_SETTINGS)) {
             try {
-                val pm = context.packageManager
-                val info = pm.getPackageInfo(pkg,
-                    PackageManager.GET_ACTIVITIES)
-                val act = info.activities?.firstOrNull { it.exported } ?: continue
-                val i = Intent(Intent.ACTION_MAIN).apply {
-                    component = ComponentName(pkg, act.name)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(i); return true
+                context.startActivity(Intent(action)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
             } catch (_: Throwable) { }
         }
         return false
     }
+
+    /** No dead-end toast: open the vendor music screen, else Bluetooth
+     *  settings where the tester can reach it, and say which happened. */
+    fun launchBtMusicOrSettings(context: Context): String =
+        if (launchBtMusicApp(context)) "opened"
+        else if (openBluetoothSettings(context)) "settings"
+        else "failed"
 
     // ---- transport control through every route ----
 
@@ -387,7 +540,8 @@ object BluetoothMusic {
         } catch (_: Throwable) { }
         // 3) Explicit media-button broadcasts to vendor BT packages + the
         //    system Bluetooth package (AVRCP target lives there on stock).
-        val targets = (btMusicApps(context).map { it.second } +
+        val targets = (installedKnownVendors(context) +
+            btMusicApps(context).map { it.second } +
             listOf("com.android.bluetooth")).distinct()
         for (pkg in targets) {
             try {
@@ -405,6 +559,7 @@ object BluetoothMusic {
         }
         lastKeyLog = "$action via " +
             if (routes.isEmpty()) "no route available" else routes.joinToString(", ")
+        DiagLog.log("bt", "media key: $lastKeyLog")
         return lastKeyLog
     }
 
@@ -445,6 +600,12 @@ object BluetoothMusic {
             if (apps.isEmpty()) "none found"
             else apps.joinToString(", ") { "${it.first} (${it.second})" })
         sb.append("\nLast media key: ").append(lastKeyLog)
+        sb.append("\nKnown vendor BT packages: ").append(
+            installedKnownVendors(context).joinToString(", ")
+                .ifBlank { "none of the known list installed" })
+        sb.append("\nLast BT app launch: ").append(lastLaunchLog)
+        sb.append("\nAuto-open BT music on connect: ").append(
+            if (Prefs.btAutoOpen(context)) "on" else "off")
         return sb.toString()
     }
 
@@ -462,6 +623,9 @@ object BluetoothMusic {
             .append(Build.VERSION.RELEASE).append(" (API ")
             .append(Build.VERSION.SDK_INT).append(")\n")
         sb.append(diagnostics(context))
+        sb.append("\nUpdate check: ").append(UpdateCheck.lastStatus)
+        sb.append("\n\nRecent Driveline log (no location/contacts):\n")
+            .append(DiagLog.dump())
         return sb.toString()
     }
 
