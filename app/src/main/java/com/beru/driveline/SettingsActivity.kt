@@ -19,6 +19,7 @@ open class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Theme.apply(this)
         setContentView(R.layout.activity_settings)
         selectedAccent = Prefs.accent(this)
         val nameInput = findViewById<EditText>(R.id.nameInput)
@@ -192,7 +193,8 @@ open class SettingsActivity : Activity() {
             val labels = mapOf("drive" to "Drive time", "date" to "Date",
                 "weather" to "Outside weather", "speed" to "Speed (GPS)",
                 "rpm" to "RPM (OBD)", "coolant" to "Coolant (OBD)",
-                "battery" to "Battery (OBD)", "fuel" to "Fuel (OBD)")
+                "battery" to "Battery (OBD)", "fuel" to "Fuel (OBD)",
+                "gear" to "Gear (estimate)", "doors" to "Doors (if unit reports)")
             val chosen = Prefs.pills(this).toMutableList()
             Prefs.PILL_OPTIONS.forEach { key ->
                 section.addView(Switch(this).apply {
@@ -275,6 +277,130 @@ open class SettingsActivity : Activity() {
                 try { startActivity(Intent(Settings.ACTION_DATE_SETTINGS)) }
                 catch (_: Throwable) { Toast.makeText(this,
                     "Date settings unavailable", Toast.LENGTH_SHORT).show() } })
+
+
+            // ---- v0.5.0: themes, alerts, vehicle, country, GPS, update ----
+            section.addView(heading("Theme (Classic dark is default)"))
+            val themeNote = note("Current: " + Prefs.themeName(this))
+            section.addView(themeNote)
+            Theme.PALETTES.forEach { pal ->
+                section.addView(obdButton("Theme: " + pal.name) {
+                    Prefs.saveTheme(this, pal.name); Theme.apply(this)
+                    themeNote.text = "Current: " + pal.name +
+                        " (applies fully on home)" })
+            }
+            section.addView(heading("Speed alerts"))
+            fun toggle(label: String, get: () -> Boolean,
+                       set: (Boolean) -> Unit) {
+                section.addView(Switch(this).apply {
+                    text = label; textSize = 18f
+                    setTextColor(Theme.TEXT_PRIMARY); minHeight = dp(60)
+                    isChecked = get()
+                    setOnCheckedChangeListener { _, on -> set(on) } })
+            }
+            toggle("Over-speed alert (chime + banner)",
+                { Prefs.overspeedOn(this) }, { Prefs.saveOverspeedOn(this, it) })
+            toggle("Speed-camera alert (OpenStreetMap data, when online)",
+                { Prefs.cameraAlerts(this) }, { Prefs.saveCameraAlerts(this, it) })
+            val limitInput = EditText(this).apply {
+                setText(Prefs.speedLimit(this@SettingsActivity)
+                    .let { if (it > 0) it.toString() else "" })
+                hint = "Your speed limit km/h (blank = road limit / 80)"
+                textSize = 18f; setTextColor(Theme.TEXT_PRIMARY)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                minHeight = dp(60) }
+            section.addView(limitInput)
+            section.addView(obdButton("Save speed limit") {
+                val v = limitInput.text.toString().toIntOrNull() ?: 0
+                Prefs.saveSpeedLimit(this, v.coerceIn(0, 200))
+                Toast.makeText(this, if (v > 0) "Limit $v km/h"
+                    else "Using road limit where known, else 80",
+                    Toast.LENGTH_SHORT).show() })
+            toggle("Headlight reminder after dark (at 10 km/h)",
+                { Prefs.headlightReminder(this) },
+                { Prefs.saveHeadlightReminder(this, it) })
+            toggle("Door-open beep (only if unit reports doors)",
+                { Prefs.doorBeep(this) }, { Prefs.saveDoorBeep(this, it) })
+            section.addView(heading("Vehicle status"))
+            val vehNote = note(VehicleStatus.summary(0f) +
+                "\nFuel needs OBD. Gear is an estimate from speed. " +
+                "Doors show only if this unit's CAN box reports them.")
+            section.addView(vehNote)
+            section.addView(obdButton("Learn door signal (open/close a door now)") {
+                vehNote.text = "Listening… open and close a door. " +
+                    "Last signal seen: " +
+                    (VehicleStatus.lastBroadcastAction ?: "none yet") +
+                    "\n" + VehicleStatus.summary(0f)
+                android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed({
+                        val sig = VehicleStatus.lastBroadcastAction
+                        if (sig != null) Prefs.saveDoorSignal(this, sig)
+                        vehNote.text = VehicleStatus.summary(0f) +
+                            "\nLast signal: " + (sig ?: "none — this unit " +
+                            "may not report doors; status stays unknown.") +
+                            "\nLearned: " + (Prefs.doorSignal(this) ?: "—")
+                    }, 8000)
+            })
+            section.addView(heading("Offline country map (one at a time)"))
+            val countryNote = note("Installed: " +
+                (Prefs.countryPack(this) ?: "none") +
+                ". Zooms 7–12 for the whole country; street detail from " +
+                "the around-car pack. Switching replaces the country.")
+            section.addView(countryNote)
+            OfflineMaps.COUNTRIES.forEach { country ->
+                val est = OfflineMaps.countryEstimateMb(country)
+                section.addView(obdButton(
+                    "Download ${country.name} (~$est MB)") {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Download ${country.name} map?")
+                        .setMessage("About $est MB on Wi-Fi/hotspot. " +
+                            "One country at a time — this replaces " +
+                            (Prefs.countryPack(this) ?: "any current pack") +
+                            ". Offline search/routing use saved places only.")
+                        .setPositiveButton("Download") { _, _ ->
+                            countryNote.text = "Downloading ${country.name}…"
+                            Thread {
+                                val msg = OfflineMaps.downloadCountry(
+                                    this, country) { d, t, b ->
+                                    runOnUiThread { countryNote.text =
+                                        "Downloading ${country.name}… $d/$t " +
+                                        "(${b / (1024 * 1024)} MB)" } }
+                                runOnUiThread { countryNote.text = msg }
+                            }.start() }
+                        .setNegativeButton("Cancel", null).show()
+                })
+            }
+            section.addView(obdButton("Delete country map") {
+                OfflineMaps.clearCountry(this)
+                countryNote.text = "Installed: none" })
+            section.addView(heading("GPS & updates"))
+            section.addView(obdButton("GPS diagnostics") {
+                startActivity(Intent(this, GpsDiagActivity::class.java)) })
+            section.addView(obdButton("Display & themes") {
+                startActivity(Intent(this, DisplayActivity::class.java)) })
+            toggle("Check for updates on Wi-Fi at startup",
+                { Prefs.updateAuto(this) }, { Prefs.saveUpdateAuto(this, it) })
+            section.addView(obdButton(
+                "Check for updates (current " + UpdateCheck.CURRENT + ")") {
+                UpdateCheck.check(this, silentIfCurrent = false) })
+            section.addView(note("Clock source: " + TimeFix.source +
+                ". Wrong date with no GPS/internet? Set it once below " +
+                "and Driveline remembers the correction."))
+            section.addView(obdButton("My date is wrong — fix it now") {
+                val cal = java.util.Calendar.getInstance()
+                android.app.DatePickerDialog(this, { _, y, m, d ->
+                    val target = java.util.Calendar.getInstance().apply {
+                        set(y, m, d) }
+                    Prefs.saveManualTimeOffset(this,
+                        target.timeInMillis - System.currentTimeMillis())
+                    TimeFix.init(this)
+                    Toast.makeText(this,
+                        "Date correction saved — reopen home",
+                        Toast.LENGTH_LONG).show()
+                }, cal.get(java.util.Calendar.YEAR),
+                    cal.get(java.util.Calendar.MONTH),
+                    cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            })
 
             root.addView(section, root.indexOfChild(saveBtn))
         } catch (_: Throwable) { }

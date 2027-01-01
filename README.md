@@ -60,6 +60,23 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.5.0
+- Designer UI round: glass cards with depth, staggered entrances, press
+  feedback, and Driveline's own drawn icon pack (rail + dock), same layout.
+- Themes: Classic dark stays the default; Neon, Glow, Calm, Dots, Pro and
+  Purple are opt-in in Settings / Display.
+- In-app Display screen (brightness, theme, text size) instead of the
+  white system page; Music/Nav no longer auto-open the keyboard.
+- Date fixes: GPS, then network time, then a remembered manual correction;
+  welcome name cleaned up so greetings never garble.
+- Over-speed + speed-camera alerts (OpenStreetMap data when online, your
+  own limit offline — no invented cameras), headlight reminder, door beep
+  when the unit reports doors, ground logo light under the car.
+- Offline country maps (Pakistan, India, Saudi Arabia, UAE; one at a
+  time, size shown before download), GPS diagnostics screen, vehicle
+  status (OBD fuel, gear estimate, doors when reported — unknown stays
+  unknown), and in-app update check via GitHub Releases.
+
 ### v0.4.3
 - Bigger emblem: large centred startup emblem that stays visible, larger home
   emblem, small emblem over the car grille

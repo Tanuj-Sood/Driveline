@@ -70,7 +70,12 @@ class NavActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.BLACK
+        Theme.apply(this)
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         setContentView(buildLayout())
+        // No auto-keyboard: search only focuses when tapped.
+        try { window.decorView.requestFocus() } catch (_: Throwable) { }
 
         NavState.listeners.add(navListener)
         lastRouteRef = NavState.routePoints

@@ -32,6 +32,7 @@ class PhoneActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { Theme.apply(this) } catch (_: Throwable) { }
         try { setContentView(build()) } catch (_: Throwable) { finish() }
         refreshStatus()
     }

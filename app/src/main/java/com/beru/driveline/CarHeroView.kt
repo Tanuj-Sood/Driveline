@@ -183,6 +183,33 @@ class CarHeroView @JvmOverloads constructor(
             }
             canvas.save(); canvas.scale(1f, 0.16f, cx, h * 0.86f)
             canvas.drawCircle(cx, h * 0.86f, w * 0.48f, floor); canvas.restore()
+            // Ground logo light: theme-tinted emblem glow projected on
+            // the floor under the car (drawn, flattened ellipse + initial).
+            val ground = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(cx, h * 0.90f, w * 0.30f,
+                    intArrayOf(Theme.alpha(Theme.ACCENT, 90), 0x00000000),
+                    null, Shader.TileMode.CLAMP) }
+            canvas.save(); canvas.scale(1f, 0.14f, cx, h * 0.90f)
+            canvas.drawCircle(cx, h * 0.90f, w * 0.30f, ground); canvas.restore()
+            val initial = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Theme.alpha(Theme.ACCENT, 120)
+                textAlign = Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                textSize = h * 0.16f }
+            canvas.save(); canvas.scale(1.6f, 0.32f, cx, h * 0.92f)
+            canvas.drawText(model.brand.take(1).uppercase(), cx,
+                h * 0.92f + h * 0.05f, initial)
+            canvas.restore()
+            if (Theme.current.dots) {
+                val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Theme.alpha(Theme.ACCENT, 46) }
+                var dx = w * 0.06f
+                while (dx < w * 0.95f) {
+                    var dy = h * 0.08f
+                    while (dy < h * 0.92f) {
+                        canvas.drawCircle(dx, dy, 2.2f, dot); dy += h * 0.11f }
+                    dx += w * 0.07f }
+            }
         } catch (_: Throwable) { }
     }
 

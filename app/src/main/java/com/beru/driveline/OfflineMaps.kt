@@ -139,6 +139,71 @@ object OfflineMaps {
         }
     }
 
+
+    // ---- Country packs (one at a time) ----
+    data class Country(val name: String, val minLat: Double, val maxLat: Double,
+                       val minLon: Double, val maxLon: Double)
+    val COUNTRIES = listOf(
+        Country("Pakistan", 23.5, 37.1, 60.9, 77.9),
+        Country("India", 6.7, 35.7, 68.1, 97.4),
+        Country("Saudi Arabia", 16.3, 32.2, 34.5, 55.7),
+        Country("UAE", 22.6, 26.1, 51.5, 56.4))
+    /** Zooms 7..12 keep a whole country storable; street detail comes
+     *  from the around-car pack / live tiles. Cap protects small units. */
+    const val COUNTRY_MAX_TILES = 22000
+    const val COUNTRY_MAX_BYTES = 320L * 1024 * 1024
+    private const val AVG_TILE_BYTES = 16L * 1024
+
+    fun countryPlan(country: Country): List<Triple<Int, Int, Int>> {
+        val out = ArrayList<Triple<Int, Int, Int>>()
+        for (z in 7..12) {
+            val x0 = tileX(country.minLon, z); val x1 = tileX(country.maxLon, z)
+            val y0 = tileY(country.maxLat, z); val y1 = tileY(country.minLat, z)
+            for (x in x0..x1) for (y in y0..y1)
+                if (y in 0 until (1 shl z)) out.add(Triple(z, x, y))
+            if (out.size > COUNTRY_MAX_TILES) break
+        }
+        return out.take(COUNTRY_MAX_TILES)
+    }
+    fun countryEstimateMb(country: Country): Long =
+        countryPlan(country).size * AVG_TILE_BYTES / (1024 * 1024)
+
+    /** Download a whole-country pack, replacing any previous country.
+     *  Blocking; progress (done,total,bytes). 4 parallel fetchers. */
+    fun downloadCountry(context: Context, country: Country,
+                        onProgress: (Int, Int, Long) -> Unit): String {
+        if (!hasInternet(context))
+            return "No internet — connect Wi-Fi/hotspot, then download."
+        val tiles = countryPlan(country)
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+        val bytes = java.util.concurrent.atomic.AtomicLong(0)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val latch = java.util.concurrent.CountDownLatch(tiles.size)
+        for ((z, x, y) in tiles) pool.execute {
+            try {
+                if (bytes.get() < COUNTRY_MAX_BYTES) {
+                    val file = File(File(File(tileRoot(context), "$z"), "$x"), "$y.png")
+                    if (file.isFile) bytes.addAndGet(file.length())
+                    else bytes.addAndGet(fetchTile(file, z, x, y))
+                }
+            } catch (_: Throwable) { } finally {
+                val d = done.incrementAndGet()
+                if (d % 100 == 0 || d == tiles.size)
+                    onProgress(d, tiles.size, bytes.get())
+                latch.countDown()
+            }
+        }
+        latch.await(); pool.shutdown()
+        Prefs.saveCountryPack(context, country.name)
+        return "${country.name} offline map ready: ${tiles.size} tiles, " +
+            "${bytes.get() / (1024 * 1024)} MB. Street-level detail: also " +
+            "download the around-car pack. Search/routing offline use " +
+            "saved places only."
+    }
+    fun clearCountry(context: Context) {
+        clearPack(context); Prefs.saveCountryPack(context, null)
+    }
+
     fun clearPack(context: Context) {
         try { tileRoot(context).deleteRecursively() } catch (_: Throwable) { }
         Prefs.clearMapPack(context)
@@ -177,14 +242,59 @@ object TimeFix {
     @Volatile private var offsetMs: Long = 0
     @Volatile var usingGpsTime: Boolean = false
         private set
+    @Volatile var source: String = "system"; private set
+    private var manualLoaded = false
+
+    /** Load a manual correction saved earlier (no GPS/network case). */
+    fun init(context: Context) {
+        if (manualLoaded) return; manualLoaded = true
+        val manual = Prefs.manualTimeOffset(context)
+        if (manual != 0L && kotlin.math.abs(manual) > 24L * 3600 * 1000) {
+            offsetMs = manual; source = "manual"
+        }
+        if (systemDateImplausible()) fetchNetworkTime(context)
+    }
+
+    /** Head units with flat RTC often boot in a past year. */
+    fun systemDateImplausible(): Boolean {
+        val year = java.util.Calendar.getInstance()
+            .get(java.util.Calendar.YEAR)
+        return year < 2025 || year > 2035
+    }
+
+    /** HTTP Date header as a clock source when online (no GPS fix). */
+    fun fetchNetworkTime(context: Context) {
+        if (!OfflineMaps.hasInternet(context)) return
+        Thread {
+            try {
+                val conn = java.net.URL("https://tile.openstreetmap.org/0/0/0.png")
+                    .openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 6000; conn.readTimeout = 6000
+                conn.requestMethod = "HEAD"
+                conn.setRequestProperty("User-Agent", "Driveline/0.5")
+                val date = conn.getHeaderFieldDate("Date", 0L)
+                if (date > 0) onExternalTime(date, "network")
+                conn.disconnect()
+            } catch (_: Throwable) { }
+        }.start()
+    }
+
+    fun onExternalTime(trueMs: Long, from: String) {
+        if (trueMs <= 0) return
+        val diff = trueMs - System.currentTimeMillis()
+        if (kotlin.math.abs(diff) > 24L * 3600 * 1000) {
+            offsetMs = diff; source = from
+            if (from == "GPS") usingGpsTime = true
+        }
+    }
 
     fun onGpsTime(gpsTimeMs: Long) {
         if (gpsTimeMs <= 0) return
         val diff = gpsTimeMs - System.currentTimeMillis()
         if (kotlin.math.abs(diff) > 24L * 3600 * 1000) {
-            offsetMs = diff; usingGpsTime = true
+            offsetMs = diff; usingGpsTime = true; source = "GPS"
         } else if (usingGpsTime && kotlin.math.abs(diff) < 60_000) {
-            offsetMs = 0; usingGpsTime = false
+            offsetMs = 0; usingGpsTime = false; source = "system"
         }
     }
 

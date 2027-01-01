@@ -59,7 +59,7 @@ object Prefs {
         p(c).edit().putString("androidAutoPkg", pkg).apply()
     /** Bottom pill choices, comma-separated keys. */
     val PILL_OPTIONS = listOf("drive", "date", "weather", "speed",
-        "rpm", "coolant", "battery", "fuel")
+        "rpm", "coolant", "battery", "fuel", "gear", "doors")
     fun pills(c: Context): List<String> =
         (p(c).getString("pills", "drive,date,weather") ?: "drive,date,weather")
             .split(",").filter { it in PILL_OPTIONS }.ifEmpty { listOf("drive", "date", "weather") }
@@ -106,5 +106,50 @@ object Prefs {
     fun saveCarPhoto(c: Context, uri: String?) =
         p(c).edit().putString("carPhoto", uri).apply()
     fun markSetupDone(c: Context) = p(c).edit().putBoolean("setupDone", true).apply()
-    fun greetingText(c: Context) = greeting(c).replace("{name}", name(c))
+
+    // ---- v0.5.0 ----
+    fun themeName(c: Context) = p(c).getString("theme", "Classic") ?: "Classic"
+    fun saveTheme(c: Context, t: String) = p(c).edit().putString("theme", t).apply()
+    fun overspeedOn(c: Context) = p(c).getBoolean("overspeedOn", true)
+    fun saveOverspeedOn(c: Context, v: Boolean) = p(c).edit().putBoolean("overspeedOn", v).apply()
+    /** User-set limit km/h; 0 = use road limit where known, else 80. */
+    fun speedLimit(c: Context) = p(c).getInt("speedLimit", 0)
+    fun saveSpeedLimit(c: Context, v: Int) = p(c).edit().putInt("speedLimit", v).apply()
+    fun cameraAlerts(c: Context) = p(c).getBoolean("cameraAlerts", true)
+    fun saveCameraAlerts(c: Context, v: Boolean) = p(c).edit().putBoolean("cameraAlerts", v).apply()
+    fun headlightReminder(c: Context) = p(c).getBoolean("headlightReminder", true)
+    fun saveHeadlightReminder(c: Context, v: Boolean) = p(c).edit().putBoolean("headlightReminder", v).apply()
+    fun doorBeep(c: Context) = p(c).getBoolean("doorBeep", true)
+    fun saveDoorBeep(c: Context, v: Boolean) = p(c).edit().putBoolean("doorBeep", v).apply()
+    fun updateAuto(c: Context) = p(c).getBoolean("updateAuto", true)
+    fun saveUpdateAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("updateAuto", v).apply()
+    fun fontScale(c: Context) = p(c).getFloat("fontScale", 1f)
+    fun saveFontScale(c: Context, v: Float) = p(c).edit().putFloat("fontScale", v).apply()
+    /** In-app brightness 0..100; -1 = follow system. */
+    fun brightness(c: Context) = p(c).getInt("brightness", -1)
+    fun saveBrightness(c: Context, v: Int) = p(c).edit().putInt("brightness", v).apply()
+    fun countryPack(c: Context) = p(c).getString("countryPack", null)
+    fun saveCountryPack(c: Context, v: String?) = p(c).edit().putString("countryPack", v).apply()
+    /** Learned door-signal broadcast action, if the unit ever sent one. */
+    fun doorSignal(c: Context) = p(c).getString("doorSignal", null)
+    fun saveDoorSignal(c: Context, v: String?) = p(c).edit().putString("doorSignal", v).apply()
+    /** Manual date correction offset ms, set when GPS/network unavailable. */
+    fun manualTimeOffset(c: Context) = p(c).getLong("manualTimeOffset", 0L)
+    fun saveManualTimeOffset(c: Context, v: Long) = p(c).edit().putLong("manualTimeOffset", v).apply()
+
+    /** Clean display name: first word, letters only, capitalised.
+     *  Guards against garbled stored names reaching welcome/TTS. */
+    fun cleanName(c: Context): String {
+        val raw = name(c).trim()
+        val first = raw.split(Regex("\\s+")).firstOrNull()
+            ?.filter { it.isLetter() || it == '-' || it == '\'' } ?: ""
+        if (first.length < 2) return "Driver"
+        return first.lowercase().replaceFirstChar { it.uppercase() }
+    }
+    fun greetingText(c: Context): String {
+        val t = greeting(c).trim().ifBlank { "Welcome back, {name}" }
+        val withName = if (t.contains("{name}")) t.replace("{name}", cleanName(c))
+            else "$t, ${cleanName(c)}"
+        return withName.replace(Regex("\\s+"), " ").trim()
+    }
 }

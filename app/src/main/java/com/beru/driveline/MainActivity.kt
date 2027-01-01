@@ -101,6 +101,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var greeted = false
     private var lastCarKey: String? = null
+    private var banner: TextView? = null
+    private var bannerUntil = 0L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -122,8 +124,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         (Obd.coolantC?.toInt()?.let { "$it°C" } ?: "--")
                     extraPills["battery"]?.text = "Battery " +
                         (Obd.voltage?.let { "%.1fV".format(it) } ?: "--")
-                    extraPills["fuel"]?.text = "Fuel " +
-                        (Obd.fuelPct?.toInt()?.let { "$it%" } ?: "--")
+                    extraPills["fuel"]?.text = VehicleStatus.fuelText()
+                    extraPills["gear"]?.text = VehicleStatus.gearText(gpsSpeedKmh)
+                    extraPills["doors"]?.text = VehicleStatus.doorsText()
                 }
             }
             try { updateNowPlaying(); updateMapInfo() } catch (_: Throwable) { }
@@ -133,6 +136,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { Theme.apply(this); TimeFix.init(this) } catch (_: Throwable) { }
+        try {
+            val b = Prefs.brightness(this)
+            if (b >= 0) { val lp = window.attributes
+                lp.screenBrightness = (b / 100f).coerceIn(0.05f, 1f)
+                window.attributes = lp }
+        } catch (_: Throwable) { }
         // Pre-warm TTS before building UI so the greeting speaks during the
         // splash instead of seconds after it.
         try {
@@ -163,6 +173,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 @Suppress("DEPRECATION")
                 android.net.ConnectivityManager.CONNECTIVITY_ACTION)
             registerReceiver(connectivityReceiver, filter)
+        } catch (_: Throwable) { }
+        // Door/CAN signals if this unit broadcasts them (never faked).
+        try {
+            val doorFilter = android.content.IntentFilter()
+            VehicleStatus.DOOR_ACTIONS.forEach { doorFilter.addAction(it) }
+            Prefs.doorSignal(this)?.let { doorFilter.addAction(it) }
+            registerReceiver(doorReceiver, doorFilter)
+        } catch (_: Throwable) { }
+        // In-app update check on Wi-Fi only, after startup settles.
+        try {
+            if (Prefs.updateAuto(this) && UpdateCheck.isWifi(this)) {
+                handler.postDelayed({
+                    try { UpdateCheck.check(this, silentIfCurrent = true) }
+                    catch (_: Throwable) { } }, 6_000)
+            }
+        } catch (_: Throwable) { }
+    }
+
+    private val doorReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?,
+                               i: android.content.Intent?) {
+            try {
+                val was = VehicleStatus.doorState
+                VehicleStatus.onBroadcast(i?.action, i?.extras)
+                if (VehicleStatus.doorState == "open" && was != "open") {
+                    Alerts.doorBeep(this@MainActivity)
+                    showBanner("Door open", 6_000)
+                }
+            } catch (_: Throwable) { }
+        }
+    }
+
+    /** Top alert banner (over-speed / camera / headlight / door). */
+    fun showBanner(text: String, ms: Long = 5_000) {
+        try {
+            val b = banner ?: return
+            b.text = text; b.visibility = View.VISIBLE
+            b.alpha = 0f; b.translationY = -dp(16).toFloat()
+            b.animate().alpha(1f).translationY(0f).setDuration(280).start()
+            bannerUntil = System.currentTimeMillis() + ms
+            handler.postDelayed({
+                if (System.currentTimeMillis() >= bannerUntil) {
+                    b.animate().alpha(0f).setDuration(300)
+                        .withEndAction { b.visibility = View.GONE }.start()
+                } }, ms)
         } catch (_: Throwable) { }
     }
 
@@ -253,6 +308,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speedListener = object : LocationListener {
         override fun onLocationChanged(loc: Location) {
             if (loc.hasSpeed()) gpsSpeedKmh = loc.speed * 3.6f
+            try {
+                TimeFix.onGpsTime(loc.time)
+                Prefs.saveLastLocation(this@MainActivity,
+                    loc.latitude, loc.longitude)
+                Alerts.maybeQueryRoadData(this@MainActivity, loc)
+                Alerts.onSpeed(this@MainActivity, gpsSpeedKmh)
+                    ?.let { showBanner(it, 5_000) }
+                if (Alerts.headlightDue(this@MainActivity, gpsSpeedKmh))
+                    showBanner("Headlights? It is dark — switch them on " +
+                        "(tap to dismiss)", 10_000)
+            } catch (_: Throwable) { }
         }
         @Deprecated("old") override fun onStatusChanged(p: String?, s: Int, e: LocBundle?) { }
         override fun onProviderEnabled(p: String) { }
@@ -282,6 +348,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         try { unregisterReceiver(connectivityReceiver) } catch (_: Throwable) { }
+        try { unregisterReceiver(doorReceiver) } catch (_: Throwable) { }
         mapView = null
         try { tts?.shutdown() } catch (_: Throwable) { }
         super.onDestroy()
@@ -300,12 +367,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ---------- layout helpers ----------
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun card(): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(20).toFloat()
-        setColor(Theme.SURFACE_RAISED)
-        setStroke(dp(1), Theme.STROKE)
-    }
+    private fun card(): GradientDrawable = Ui.glass(this, 24)
 
     private fun pressedBackground(normal: Int, pressed: Int): StateListDrawable {
         fun shape(colour: Int) = GradientDrawable().apply {
@@ -321,7 +383,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun label(text: String, size: Float, colour: Int,
                       bold: Boolean = false): TextView = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(colour)
+        this.text = text
+        textSize = size * try { Prefs.fontScale(this@MainActivity) }
+            catch (_: Throwable) { 1f }
+        setTextColor(colour)
         if (bold) typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
     }
@@ -329,7 +394,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildHome(): View {
         val landscape = resources.configuration.orientation ==
             Configuration.ORIENTATION_LANDSCAPE
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val root = FrameLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Theme.SURFACE,
+                    Theme.alpha(Theme.SURFACE_RAISED, 255), Theme.SURFACE)) }
         val home = LinearLayout(this).apply {
             orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -338,22 +406,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         home.addView(buildCentre(landscape))
         home.addView(buildRightColumn(landscape))
         root.addView(home)
+        banner = label("", 17f, Theme.TEXT_PRIMARY, bold = true).apply {
+            gravity = Gravity.CENTER; visibility = View.GONE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(0xE6B3261E.toInt()); setStroke(dp(1), Theme.WARN) }
+            setPadding(dp(24), dp(12), dp(24), dp(12)); maxLines = 2
+            isClickable = true
+            setOnClickListener { visibility = View.GONE }
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = dp(14) } }
+        root.addView(banner)
+        try { Ui.staggerIn(home, 150) } catch (_: Throwable) { }
         drawer = buildDrawer(); root.addView(drawer)
         playerOverlay = buildPlayer(); root.addView(playerOverlay)
         return root
     }
 
-    private fun railButton(icon: Int, text: String, action: () -> Unit): View {
+    private fun railButton(icon: IconView.Kind, text: String,
+                           action: () -> Unit): View {
         val btn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = pressedBackground(0x00000000, Theme.STROKE)
+            background = Ui.ripple(this@MainActivity, GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(18).toFloat()
+                setColor(0x00000000) })
             layoutParams = LinearLayout.LayoutParams(dp(84), dp(76))
             isClickable = true; contentDescription = text
             setOnClickListener { try { action() } catch (_: Throwable) { } }
         }
-        btn.addView(ImageView(this).apply {
-            setImageResource(icon)
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)) })
+        Ui.pressable(btn)
+        btn.addView(IconView(this, icon).apply {
+            tint = Theme.ACCENT
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) })
         btn.addView(label(text, 12f, Theme.TEXT_PRIMARY).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0); maxLines = 1 })
         return btn
@@ -363,9 +452,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val rail = LinearLayout(this).apply {
             orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(24).toFloat()
-                setColor(Theme.SURFACE_RAISED); setStroke(dp(1), Theme.STROKE) }
+            background = Ui.glass(this@MainActivity, 26)
+            elevation = dp(10).toFloat()
             setPadding(dp(4), dp(10), dp(4), dp(10))
             layoutParams = if (landscape) LinearLayout.LayoutParams(
                 dp(92), ViewGroup.LayoutParams.MATCH_PARENT)
@@ -377,27 +465,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         rail.addView(clock)
         rail.addView(label("Wi-Fi", 11f, Theme.TEXT_SECONDARY).apply {
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6)) })
-        rail.addView(railButton(R.drawable.ic_map, "Navigation") { openNav() }.apply {
+        rail.addView(railButton(IconView.Kind.NAV, "Navigation") { openNav() }.apply {
             // Filled-circle Navigation icon, as in the target layout.
-            ((this as LinearLayout).getChildAt(0) as? ImageView)?.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(Theme.TEXT_PRIMARY) }
-            ((this as LinearLayout).getChildAt(0) as? ImageView)?.setPadding(dp(6), dp(6), dp(6), dp(6))
+            ((this as LinearLayout).getChildAt(0) as? IconView)?.apply {
+                tint = Theme.SURFACE
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(Theme.ACCENT) }
+                setPadding(dp(5), dp(5), dp(5), dp(5)) }
         })
-        rail.addView(railButton(R.drawable.ic_music, "Music") { openMusic() })
-        rail.addView(railButton(R.drawable.ic_phone, "Phone") {
+        rail.addView(railButton(IconView.Kind.MUSIC, "Music") { openMusic() })
+        rail.addView(railButton(IconView.Kind.PHONE, "Phone") {
             try { startActivity(Intent(this, PhoneActivity::class.java)) }
             catch (_: Throwable) { PhoneLink.open(this, PhoneLink.Kind.CARPLAY) } })
-        rail.addView(railButton(R.drawable.ic_apps, "Apps") { showDrawer() })
+        rail.addView(railButton(IconView.Kind.APPS, "Apps") { showDrawer() })
         if (landscape) rail.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(1), 0, 1f) })
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        bottomRow.addView(railButton(R.drawable.ic_settings, "Display") {
-            try { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
+        bottomRow.addView(railButton(IconView.Kind.DISPLAY, "Display") {
+            try { startActivity(Intent(this, DisplayActivity::class.java)) }
             catch (_: Throwable) {
                 startActivity(Intent(this, SettingsActivity::class.java)) }
         }.apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(56)) })
-        bottomRow.addView(railButton(R.drawable.ic_locate, "Voice") {
+        bottomRow.addView(railButton(IconView.Kind.VOICE, "Voice") {
             try { startActivity(Intent("android.intent.action.VOICE_COMMAND")) }
             catch (_: Throwable) {
                 Toast.makeText(this, "Voice assistant not available on this unit",
@@ -409,9 +499,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun pill(text: String): TextView = label(text, 15f,
         Theme.TEXT_PRIMARY, bold = true).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE; cornerRadius = dp(999).toFloat()
-            setColor(Theme.SURFACE_RAISED); setStroke(dp(1), Theme.STROKE) }
+        background = Ui.pill(this@MainActivity); elevation = dp(6).toFloat()
         setPadding(dp(18), dp(10), dp(18), dp(10)); maxLines = 1
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -462,7 +550,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pillViews = mapOf("drive" to pillDrive, "date" to pillDate,
             "weather" to pillTemp, "speed" to pill("GPS -- km/h"),
             "rpm" to pill("RPM --"), "coolant" to pill("Coolant --"),
-            "battery" to pill("Battery --"), "fuel" to pill("Fuel --"))
+            "battery" to pill("Battery --"), "fuel" to pill("Fuel --"),
+            "gear" to pill("Gear --"), "doors" to pill("Doors --"))
         extraPills = pillViews
         Prefs.pills(this).forEach { key -> pillViews[key]?.let { pills.addView(it) } }
         col.addView(pills)
@@ -1171,7 +1260,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     topMargin = dp(12)
                 }
         }
-        fun dockButton(icon: Int, text: String, action: () -> Unit) {
+        fun dockButton(icon: IconView.Kind, text: String, action: () -> Unit) {
             val btn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1181,10 +1270,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 isClickable = true
                 setOnClickListener { action() }
             }
-            btn.addView(ImageView(this).apply {
-                setImageResource(icon)
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-            })
+            Ui.pressable(btn)
+            btn.addView(IconView(this, icon).apply {
+                tint = Theme.ACCENT
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) })
             btn.addView(label(text, 13f, Theme.TEXT_PRIMARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(4), 0, 0)
@@ -1192,16 +1281,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             dock.addView(btn)
         }
-        dockButton(R.drawable.ic_apps, "Apps") { showDrawer() }
-        dockButton(R.drawable.ic_map, "Navigation") { openNav() }
-        dockButton(R.drawable.ic_music, "Music") { openMusic() }
-        dockButton(R.drawable.ic_phone, "CarPlay") {
+        dockButton(IconView.Kind.APPS, "Apps") { showDrawer() }
+        dockButton(IconView.Kind.NAV, "Navigation") { openNav() }
+        dockButton(IconView.Kind.MUSIC, "Music") { openMusic() }
+        dockButton(IconView.Kind.PHONE, "CarPlay") {
             PhoneLink.open(this, PhoneLink.Kind.CARPLAY)
         }
-        dockButton(R.drawable.ic_car, "Android Auto") {
+        dockButton(IconView.Kind.CAR, "Android Auto") {
             PhoneLink.open(this, PhoneLink.Kind.ANDROID_AUTO)
         }
-        dockButton(R.drawable.ic_settings, "Settings") {
+        dockButton(IconView.Kind.SETTINGS, "Settings") {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         return dock
@@ -1358,7 +1447,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (Prefs.chime(this)) playChime()
         val model = CarLibrary.byId(Prefs.carModelId(this))
         val splash = FrameLayout(this).apply {
-            setBackgroundColor(0xFF000000.toInt()); isClickable = true }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Theme.SURFACE, Theme.SURFACE_RAISED, Theme.SURFACE))
+            isClickable = true }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setPadding(dp(32), dp(16), dp(32), dp(16)) }
@@ -1388,7 +1479,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         carFrame.addView(splashCar, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         carFrame.addView(headlights)
-        val hour = java.util.Calendar.getInstance()
+        val hour = java.util.Calendar.getInstance().apply {
+            timeInMillis = TimeFix.nowMs() }
             .get(java.util.Calendar.HOUR_OF_DAY)
         val daypart = when (hour) { in 5..11 -> "GOOD MORNING"
             in 12..16 -> "GOOD AFTERNOON"; in 17..21 -> "GOOD EVENING"
@@ -1454,7 +1546,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onAnimationEnd(a: android.animation.Animator) {
                     splashCar.sweep = -1f } })
             start() }
-        welcome.animate().alpha(1f).setDuration(600).setStartDelay(2400).start()
+        welcome.translationY = dp(24).toFloat()
+        welcome.animate().alpha(1f).translationY(0f).setDuration(700)
+            .setStartDelay(2400)
+            .setInterpolator(DecelerateInterpolator(1.6f)).start()
         sub.animate().alpha(1f).setDuration(600).setStartDelay(2600).start()
         modelText.animate().alpha(1f).setDuration(600).setStartDelay(2700).start()
         handler.postDelayed({ finish() }, 3_900)

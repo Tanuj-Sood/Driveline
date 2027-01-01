@@ -25,6 +25,7 @@ class CarPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { Theme.apply(this) } catch (_: Throwable) { }
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 

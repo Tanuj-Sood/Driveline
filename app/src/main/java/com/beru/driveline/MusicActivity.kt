@@ -132,7 +132,12 @@ class MusicActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = BG
         window.navigationBarColor = BG
+        Theme.apply(this)
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         setContentView(buildLayout())
+        // No auto-keyboard: search only focuses when tapped.
+        try { window.decorView.requestFocus() } catch (_: Throwable) { }
         MusicPlayer.addListener(playerListener)
 
         applyFilter()
@@ -223,10 +228,14 @@ class MusicActivity : Activity() {
             permissionDenied ->
                 "Driveline needs permission to read the audio files on this " +
                     "unit so it can build your music library.\n\n" +
-                    "No songs found on this unit — copy MP3s to internal storage/USB"
+                    "No songs on this unit yet.\nCopy MP3s to internal storage or USB, " +
+                        "or play from your phone over Bluetooth — " +
+                        "use the Phone page / Bluetooth music."
             scanning -> "Scanning for songs…"
             MusicPlayer.songs.isEmpty() ->
-                "No songs found on this unit — copy MP3s to internal storage/USB"
+                "No songs on this unit yet.\nCopy MP3s to internal storage or USB, " +
+                        "or play from your phone over Bluetooth — " +
+                        "use the Phone page / Bluetooth music."
             else -> "No songs match your search"
         }
     }

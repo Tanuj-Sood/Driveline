@@ -37,6 +37,7 @@ class EngineActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { Theme.apply(this) } catch (_: Throwable) { }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK)
             setPadding(dp(20), dp(14), dp(20), dp(14)) }
