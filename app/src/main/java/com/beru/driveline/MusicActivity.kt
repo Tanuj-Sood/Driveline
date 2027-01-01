@@ -56,6 +56,8 @@ class MusicActivity : Activity() {
     private lateinit var emptyBox: LinearLayout
     private lateinit var emptyText: TextView
     private lateinit var grantButton: Button
+    private lateinit var btStatus: TextView
+    private lateinit var btAccessButton: Button
     private lateinit var barTitle: TextView
     private lateinit var barArtist: TextView
     private lateinit var playButton: ImageButton
@@ -158,6 +160,7 @@ class MusicActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshPlayerBar()
+        refreshBluetoothSection()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -290,6 +293,113 @@ class MusicActivity : Activity() {
     // Layout (built in code)
     // ------------------------------------------------------------------
 
+    private fun buildBluetoothSection(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedCard(STROKE)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        box.addView(TextView(this).apply {
+            text = "Bluetooth music"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(TEXT)
+        })
+        btStatus = TextView(this).apply {
+            textSize = 15f
+            setTextColor(SECONDARY)
+            setPadding(0, dp(4), 0, dp(10))
+        }
+        box.addView(btStatus)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun ctl(label: String, action: BluetoothMusic.Transport) =
+            Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 17f
+                setTextColor(TEXT)
+                background = roundedCard(STROKE)
+                minHeight = dp(56)
+                setOnClickListener {
+                    BluetoothMusic.sendTransport(this@MusicActivity, action)
+                    handler.postDelayed({ refreshBluetoothSection() }, 700)
+                }
+            }
+        controls.addView(ctl("⏮ Prev", BluetoothMusic.Transport.PREVIOUS),
+            LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginEnd = dp(8) })
+        controls.addView(ctl("▶ Play / Pause", BluetoothMusic.Transport.PLAY_PAUSE),
+            LinearLayout.LayoutParams(0, dp(56), 1.4f).apply { marginEnd = dp(8) })
+        controls.addView(ctl("Next ⏭", BluetoothMusic.Transport.NEXT),
+            LinearLayout.LayoutParams(0, dp(56), 1f))
+        box.addView(controls)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        btAccessButton = Button(this).apply {
+            text = "Enable song names"
+            isAllCaps = false
+            setTextColor(TEXT)
+            background = roundedCard(STROKE)
+            minHeight = dp(52)
+            setOnClickListener {
+                android.widget.Toast.makeText(this@MusicActivity,
+                    "Turn on Driveline now-playing, then come back",
+                    android.widget.Toast.LENGTH_LONG).show()
+                if (!BluetoothMusic.openNotificationAccess(this@MusicActivity))
+                    android.widget.Toast.makeText(this@MusicActivity,
+                        "Notification access page not found on this unit",
+                        android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        row.addView(btAccessButton,
+            LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) })
+        row.addView(Button(this).apply {
+            text = "Open Bluetooth app"
+            isAllCaps = false
+            setTextColor(TEXT)
+            background = roundedCard(STROKE)
+            minHeight = dp(52)
+            setOnClickListener {
+                if (!BluetoothMusic.launchBtMusicApp(this@MusicActivity))
+                    android.widget.Toast.makeText(this@MusicActivity,
+                        "No Bluetooth music app found on this unit",
+                        android.widget.Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        box.addView(row)
+        return box
+    }
+
+    private fun refreshBluetoothSection() {
+        if (!::btStatus.isInitialized) return
+        try {
+            val meta = BluetoothMusic.controllers(this).firstOrNull()?.metadata
+            val title = meta?.getString(
+                android.media.MediaMetadata.METADATA_KEY_TITLE)
+            val artist = meta?.getString(
+                android.media.MediaMetadata.METADATA_KEY_ARTIST)
+            btStatus.text = when {
+                !title.isNullOrBlank() ->
+                    title + if (!artist.isNullOrBlank()) " — $artist" else ""
+                BluetoothMusic.connected(this) ->
+                    "Connected" + (BluetoothMusic.deviceName(this)
+                        ?.let { " · $it" } ?: "") +
+                        " — tap Play. Song names need notification access below."
+                BluetoothMusic.btMusicApps(this).isNotEmpty() ->
+                    "Phone not detected yet. Pair/connect your phone, " +
+                        "or open the unit Bluetooth app below."
+                else -> "No Bluetooth music app found on this unit."
+            }
+            btAccessButton.visibility =
+                if (BluetoothMusic.hasNotificationAccess(this)) View.GONE
+                else View.VISIBLE
+        } catch (_: Throwable) { }
+    }
+
     private fun buildLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -344,6 +454,14 @@ class MusicActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Bluetooth music section: the phone is the library most drivers
+        // use. State + controls + one-tap fixes, above the inbuilt list —
+        // tester tapped Music, landed in an empty library, and Bluetooth
+        // never connected from here.
+        root.addView(buildBluetoothSection(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         // Search.
         searchField = EditText(this).apply {

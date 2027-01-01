@@ -1,6 +1,7 @@
 package com.beru.driveline
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -265,6 +266,35 @@ open class SettingsActivity : Activity() {
             section.addView(obdButton("Open Bluetooth music app") {
                 if (!BluetoothMusic.launchBtMusicApp(this)) Toast.makeText(this,
                     "No Bluetooth music app found on this unit",
+                    Toast.LENGTH_LONG).show() })
+            section.addView(obdButton("Copy car report") {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                        "Driveline car report", BluetoothMusic.carReport(this)))
+                    Toast.makeText(this, "Car report copied — paste it to us",
+                        Toast.LENGTH_LONG).show()
+                } catch (_: Throwable) {
+                    Toast.makeText(this, "Copy failed on this unit",
+                        Toast.LENGTH_LONG).show() } })
+            section.addView(obdButton("Send car report") {
+                try {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Driveline car report")
+                        putExtra(Intent.EXTRA_TEXT,
+                            BluetoothMusic.carReport(this@SettingsActivity))
+                    }
+                    startActivity(Intent.createChooser(send, "Send car report"))
+                } catch (_: Throwable) {
+                    Toast.makeText(this, "No app to send with on this unit",
+                        Toast.LENGTH_LONG).show() } })
+            section.addView(obdButton("Save car report as file") {
+                val path = BluetoothMusic.saveCarReport(this)
+                Toast.makeText(this,
+                    if (path != null) "Saved: $path"
+                    else "Could not save report on this unit",
                     Toast.LENGTH_LONG).show() })
             section.addView(heading("Date & time"))
             section.addView(note(

@@ -60,6 +60,18 @@ Views, no heavy UI runtime, tiny APK, fast cold start. Android 6.0+ (API 23).
 
 ## Changelog
 
+### v0.5.1
+- Bluetooth music deep fix: vendor Bluetooth apps are now found across
+  firmwares (including labels like "Bluetooth_Music" and apps hidden from
+  the launcher), phone connect/disconnect is tracked live, and play/pause/
+  next/prev go through media sessions, media keys, and broadcasts addressed
+  to the unit's Bluetooth app.
+- Music screen gains a Bluetooth section (state, controls, open unit app);
+  home card and Phone page offer one-tap "Enable song names" (notification
+  access) and clear Bluetooth states.
+- Settings → Bluetooth diagnostics expanded (AVRCP, notification access,
+  last media key) with Copy / Send / Save car report for tester debugging.
+
 ### v0.5.0
 - Designer UI round: glass cards with depth, staggered entrances, press
   feedback, and Driveline's own drawn icon pack (rail + dock), same layout.

@@ -90,6 +90,31 @@ class PhoneActivity : Activity() {
             }
         }.apply { layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) } })
+        left.addView(bigButton("Bluetooth music — play / pause") {
+            BluetoothMusic.sendTransport(this,
+                BluetoothMusic.Transport.PLAY_PAUSE)
+        }.apply { layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) } })
+        left.addView(bigButton("Open Bluetooth music app") {
+            if (!BluetoothMusic.launchBtMusicApp(this))
+                Toast.makeText(this,
+                    "No Bluetooth music app found on this unit",
+                    Toast.LENGTH_LONG).show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) } })
+        if (!BluetoothMusic.hasNotificationAccess(this)) {
+            left.addView(bigButton("Enable song names (notification access)") {
+                Toast.makeText(this,
+                    "Turn on Driveline now-playing, then come back",
+                    Toast.LENGTH_LONG).show()
+                if (!BluetoothMusic.openNotificationAccess(this))
+                    Toast.makeText(this,
+                        "Notification access page not found on this unit",
+                        Toast.LENGTH_LONG).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply {
+                topMargin = dp(10) } })
+        }
         left.addView(label("Contacts", 20f, Theme.TEXT_PRIMARY, true).apply {
             setPadding(0, dp(18), 0, dp(8))
         })

@@ -6,8 +6,8 @@ android {
         applicationId = "com.beru.driveline"
         minSdk = 23
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.0"
+        versionCode = 10
+        versionName = "0.5.1"
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

@@ -1017,7 +1017,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
                     topMargin = dp(8)
                 }
-            setOnClickListener { openMusic() }
+            setOnClickListener { onAccessButton() }
         }
                 cardView.addView(accessButton)
         return cardView
@@ -1051,33 +1051,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // the inbuilt player is idle); inbuilt library otherwise.
         val ext = activeController()
         val extPlaying = ext?.playbackState?.state == PlaybackState.STATE_PLAYING
-        if (!MusicPlayer.isPlaying() && (extPlaying || BluetoothMusic.connected(this))) {
-            if (ext != null) {
-                try {
-                    val tc = ext.transportControls
-                    when (action) {
-                        MediaAction.PREVIOUS -> tc.skipToPrevious()
-                        MediaAction.NEXT -> tc.skipToNext()
-                        MediaAction.PLAY_PAUSE ->
-                            if (extPlaying) tc.pause() else tc.play()
-                    }
-                    handler.postDelayed({ updateNowPlaying() }, 600)
-                    return
-                } catch (_: Exception) { }
-            }
-            // No session metadata (common for BT A2DP): media keys still
-            // reach the phone through the head unit's BT stack.
-            val code = when (action) {
-                MediaAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                MediaAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
-                MediaAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            }
-            try {
-                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                val now = android.os.SystemClock.uptimeMillis()
-                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
-                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
-            } catch (_: Exception) { }
+        val btConnected = BluetoothMusic.connected(this)
+        if (!MusicPlayer.isPlaying() && (extPlaying || btConnected ||
+                BluetoothMusic.btMusicApps(this).isNotEmpty())) {
+            // Every route at once: session transport, media-key dispatch,
+            // and broadcasts addressed to the vendor BT app — vendor AVRCP
+            // apps expose no session, so untargeted keys alone went nowhere
+            // (tester: phone connected, play did nothing).
+            BluetoothMusic.sendTransport(this, when (action) {
+                MediaAction.PREVIOUS -> BluetoothMusic.Transport.PREVIOUS
+                MediaAction.NEXT -> BluetoothMusic.Transport.NEXT
+                MediaAction.PLAY_PAUSE -> BluetoothMusic.Transport.PLAY_PAUSE
+            })
             handler.postDelayed({ updateNowPlaying() }, 800)
             return
         }
@@ -1095,32 +1080,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             } catch (_: Throwable) { }
         }
-        val controller = activeController()
-        if (controller != null) {
-            try {
-                val tc = controller.transportControls
-                when (action) {
-                    MediaAction.PREVIOUS -> tc.skipToPrevious()
-                    MediaAction.NEXT -> tc.skipToNext()
-                    MediaAction.PLAY_PAUSE ->
-                        if (controller.playbackState?.state ==
-                            PlaybackState.STATE_PLAYING) tc.pause() else tc.play()
-                }
-                handler.postDelayed({ updateNowPlaying() }, 600)
-                return
-            } catch (_: Exception) { /* fall through to media keys */ }
-        }
-        val code = when (action) {
-            MediaAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            MediaAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
-            MediaAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-        }
-        try {
-            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val now = android.os.SystemClock.uptimeMillis()
-            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
-            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
-        } catch (_: Exception) { /* controls are best-effort on old units */ }
+        BluetoothMusic.sendTransport(this, when (action) {
+            MediaAction.PREVIOUS -> BluetoothMusic.Transport.PREVIOUS
+            MediaAction.NEXT -> BluetoothMusic.Transport.NEXT
+            MediaAction.PLAY_PAUSE -> BluetoothMusic.Transport.PLAY_PAUSE
+        })
         handler.postDelayed({ updateNowPlaying() }, 800)
     }
 
@@ -1207,11 +1171,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
                 musicArt.setImageResource(R.drawable.ic_music)
             }
-        } else if (BluetoothMusic.connected(this)) {
+        } else if (BluetoothMusic.connected(this) ||
+            BluetoothMusic.btMusicApps(this).isNotEmpty()) {
             val btName = BluetoothMusic.deviceName(this)
-            musicTitle.text = "Bluetooth connected"
-            musicArtist.text = btName?.let { "$it · tap play" }
-                ?: "Tap play — music from your phone"
+            musicTitle.text = "Bluetooth music"
+            musicArtist.text = when {
+                btName != null -> "$btName · tap play"
+                BluetoothMusic.connected(this) ->
+                    "Phone connected · tap play"
+                else -> "Tap play, or open the unit Bluetooth app below"
+            }
             if (::playerTitle.isInitialized) {
                 playerTitle.text = "Bluetooth music"
                 playerArtist.text = musicArtist.text
@@ -1221,8 +1190,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
             musicArt.setImageResource(R.drawable.ic_music)
         } else {
+            val st = BluetoothLink.state(this)
             musicTitle.text = "Nothing playing"
-            musicArtist.text = "Tap to open music library"
+            musicArtist.text = if (!st.adapterOn &&
+                BluetoothLink.adapter(this) != null)
+                "Bluetooth is off — turn it on to play from your phone"
+            else "Tap to open music library"
             if (::playerTitle.isInitialized) {
                 playerTitle.text = "Music"
                 playerArtist.text = musicArtist.text
@@ -1231,6 +1204,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             musicArt.setPadding(dp(18), dp(18), dp(18), dp(18))
             musicArt.setImageResource(R.drawable.ic_music)
+        }
+        // One clear next step under the card, depending on state.
+        accessButton.text = when {
+            !BluetoothMusic.hasNotificationAccess(this) &&
+                (BluetoothMusic.connected(this) ||
+                    BluetoothMusic.btMusicApps(this).isNotEmpty()) ->
+                "Enable song names — allow notification access"
+            BluetoothMusic.connected(this) && title.isNullOrBlank() ->
+                "Open Bluetooth music app"
+            else -> "Open music library"
+        }
+    }
+
+    private fun onAccessButton() {
+        when {
+            !BluetoothMusic.hasNotificationAccess(this) &&
+                (BluetoothMusic.connected(this) ||
+                    BluetoothMusic.btMusicApps(this).isNotEmpty()) -> {
+                Toast.makeText(this,
+                    "Turn on Driveline now-playing, then come back",
+                    Toast.LENGTH_LONG).show()
+                if (!BluetoothMusic.openNotificationAccess(this))
+                    Toast.makeText(this,
+                        "Notification access page not found on this unit",
+                        Toast.LENGTH_LONG).show()
+            }
+            BluetoothMusic.connected(this) &&
+                activeController()?.metadata == null -> {
+                if (!BluetoothMusic.launchBtMusicApp(this)) openMusic()
+            }
+            else -> openMusic()
         }
     }
 
